@@ -165,16 +165,16 @@ export function PinKeypad() {
     >
       <header className="w-full text-center">
         <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
-          Enter your PIN
+          Pedigree Point of Sale
         </h1>
         <p className="mt-2 text-sm text-muted">
-          Staff sign in. Your PIN is verified by the server.
+          Sales • Inventory • Store Management
         </p>
       </header>
 
       <div className="mt-10 flex w-full flex-col items-center">
-        <label htmlFor="pos-pin" className="sr-only">
-          PIN
+        <label htmlFor="pos-pin" className="mb-3 text-sm font-medium">
+          Enter your PIN
         </label>
         <input
           id="pos-pin"

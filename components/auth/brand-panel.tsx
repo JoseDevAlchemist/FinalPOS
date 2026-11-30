@@ -66,19 +66,6 @@ export function BrandPanel() {
             <BrandMark size={180} />
           </div>
         </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.3, ease: "easeOut" }}
-        >
-          <h2 className="font-serif text-3xl font-semibold leading-tight tracking-tight text-cream sm:text-4xl">
-            The workshop till, rebuilt online-first.
-          </h2>
-          <p className="mt-4 text-[0.65rem] font-semibold tracking-[0.3em] text-accent-ink uppercase">
-            Pedigree Leather • Nairobi
-          </p>
-        </motion.div>
       </motion.div>
     </section>
   );
