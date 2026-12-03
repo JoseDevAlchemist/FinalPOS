@@ -77,12 +77,12 @@ export function ReturnForm({ sale, requirePin = false, onLockChange }: { sale: R
         {sale.items.map((item) => {
           const available = item.quantity - item.returned_quantity;
           return <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
-            <div><p className="font-semibold">{item.name}{item.color_name ? ` · ${item.color_name}` : ""}</p>
+            <div><p className="font-semibold">{item.name}{item.color_name ? ` · ${item.color_name}` : ""}{item.size_label ? ` · ${item.size_system} ${item.size_label}` : ""}</p>
               <p className="mt-1 text-sm text-muted">Purchased: {item.quantity} · Already returned: {item.returned_quantity} · Available: {available}</p>
               <p className="text-sm text-muted">Original unit price: {formatKes(item.unit_price)}</p>
               {!item.color_id ? <p className="text-sm text-danger">Original colour missing; inventory review required.</p> : null}
             </div>
-            <label className="w-32 text-sm font-semibold">Return quantity for {item.name} {item.color_name ?? ""}
+            <label className="w-32 text-sm font-semibold">Return quantity for {item.name} {item.color_name ?? ""} {item.size_system} {item.size_label}
               <input type="number" min={0} max={Math.min(1000, available)} step={1} value={quantities[item.id] ?? "0"}
                 disabled={available === 0 || !item.color_id} onChange={(event) => setQuantities((current) => ({ ...current, [item.id]: event.target.value }))}
                 className={inputClass} />

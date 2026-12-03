@@ -886,3 +886,124 @@ On installations with the storefront categories migration, the product-create
 RPC validates the selected active category and writes `products.category_id`
 in the same transaction as the product, barcode, variants and image links. The
 legacy category remains available for existing catalogue queries.
+
+### Internal product codes
+
+`products.barcode` holds the optional, unique product code used by staff search
+and labels. The private-code migration replaces table-level `SELECT` for
+`anon` and `authenticated` with grants on the current non-code columns.
+RLS continues to govern direct storefront reads. POS reads that include the
+code use the server-only service client after active staff or manager
+authorization. Product writes continue through the existing manager RPCs.
+
+Apply and release `docs/storefront-private-product-codes.patch` in the
+storefront repository before applying the shared migration. The patch replaces
+the public wildcard projection with an explicit field list. Future storefront
+columns need their own grants. Review the shared project's effective grants and
+check both code access and catalogue reads before entering real SKUs.
+
+### Ordered product photography and shared catalogue saves
+
+The proposed `20261118120000_pos_catalogue_multi_image.sql` migration adds
+`pos_manager_save_catalogue_product(uuid, jsonb)` and widens the shared product category check to include belts. Existing
+RLS, stock projections and RPC signatures remain in place. The
+old create RPC accepts a single front photo per colour and the old edit RPC
+cannot persist a category relationship or USD override. The new RPC commits the
+shared product details, colour rows, ordered image metadata and opening-stock
+ledger entries in one audited transaction. Both operations replay by request
+UUID and original payload. Edit keeps supplied colour IDs and rejects removal
+of variants with stock or history. The existing stock triggers own the aggregate
+and the opening-stock audit.
+
+A new website publication requires an active category branch. The assigned
+category ID determines storefront collection membership. The branch root's
+name and slug determine the `bag`, `shoe` or `belt` detail route using the
+same mapping as the storefront. First publication checks the storefront
+editor's field limits, including its 99% discount and eight-colour caps.
+`base_price_usd` is optional
+and used only when the shared schema exposes it. No material column was found
+in the storefront schema reference.
+
+Uploads store original bytes in the existing public `product-images` bucket.
+The POS submits the Storage SDK's original object URL and MIME type. Images are
+linked by `product_images.color_id`, with one row per populated angle and
+`sort_order` matching form order. Existing photographed slots keep their row
+IDs when the same angle is edited. New URLs must identify a verified object in the shared bucket. An
+existing legacy reference may be carried forward on the same variant.
+
+Review the additive RPC with the storefront owner before release. Confirm the
+production active/publication policies for products and nested rows. The
+storefront reads depend on those policies, and the storefront baseline alone
+filters by `active` without checking `is_website_published`. Check actual cache
+refresh behaviour after a POS write and verify that the SKU-privacy change from
+the earlier session has been coordinated with the public query projection.
+
+### Multi-image migration staging requirements
+
+Run the read-only `docs/catalogue-migration-preflight.sql` against the approved
+review target and compare it with the checked-in definitions. The migration
+checks the private request helper, history tables, public image bucket, colour
+and angle uniqueness and enabled stock triggers. The installer must be able to
+read all referenced rows, including Storage metadata. The RPC fails if RLS
+would silently hide a history row from its owner. Verify the actual helper and
+trigger definitions and grants, category schema and bucket configuration. Check
+for additional non-FK colour references and exercise anonymous publication on
+the target. Standalone PostgreSQL tests do not establish those conditions.
+
+Create explicitly sets `active` and, where available, `publish_to_pos` to true.
+The submitted website flag controls `is_website_published` independently. Edit
+keeps `publish_to_pos` unchanged and preserves the current `active` value unless
+the manager changed that control. Colour removal locks the candidate rows and
+rejects stock, known ledger and history references, POS payment and quotation
+snapshots and additional foreign keys to the colour row. Opening stock still
+flows through the existing triggers. A projection mismatch aborts the save.
+
+The approved Storage origin is pinned on the RPC from the storefront reference
+configuration. On isolated staging only, set that function-local origin as
+the function owner to the trusted staging Storage origin before testing:
+
+```sql
+alter function public.pos_manager_save_catalogue_product(uuid, jsonb)
+  set pos.catalogue_storage_origin = 'https://YOUR-STAGING-PROJECT.supabase.co';
+```
+
+For a local Supabase stack use its browser-reachable local origin. Confirm the
+POS uses that same origin. New URLs must use the original public
+`product-images` endpoint, the saved product's UUID directory and a canonical
+image key that already exists in Storage. The RPC preserves existing HTTP(S)
+or storefront-relative URLs on the same variant. Keep the separate
+private-product-code migration outside the scope of this review. Apply the
+reviewed SQL individually in staging so a blanket migration run cannot pick
+up the separate grant change.
+
+## Shared shoe-size inventory review
+
+[20261118130000_pos_size_inventory.sql](supabase/migrations/20261118130000_pos_size_inventory.sql) is the canonical migration for both applications. Existing products keep `stock_tracking_mode='color'`. Shoes can use `'size'`. `product_color_sizes` has a stable UUID, a restrictive colour FK, a unique `(color_id, size_system, size_label)` key, nonnegative integer stock and an archive flag. Store approved size systems and exact labels as text. A reported zero is a valid balance. Blank workbook cells remain unknown. Colour UUIDs and image associations remain shared.
+
+For sized shoes, size balances project into `product_colors.stock_quantity`, including archived physical stock, and the existing trigger projects colour deltas into `products.stock_quantity`. Product and colour rows are locked in UUID order before size changes. A direct colour-level adjustment of a sized shoe fails. Use `pos_manager_enable_size_tracking` with a reviewed allocation that reconciles each existing colour balance. The request UUID makes its result replayable, even after subsequent sales. The RPC preserves the physical count and records the allocation in the management event. It refuses conversion while there are outstanding POS colour-only sale quantities or payment drafts. Review website orders and pending checkouts before any conversion. `pos_manager_save_size` registers a zero-stock option or archives/reactivates an existing one under the same identity. `pos_manager_adjust_size_stock` changes its balance and records a movement and audit. The manager stock dialog accepts existing size options. Allocation and lifecycle setup are available through the manager RPCs.
+
+POS sale and return items, stock movements and stock adjustment audits carry nullable `size_id`, `size_system` and `size_label`. A composite FK binds the size to its original colour. Older lines retain their colour-only path on colour-tracked products. A sized return uses the original line's size and remains possible after that size is archived. Cash and the existing card and M-Pesa server snapshots commit exact sizes. Provider confirmation and settlement use their existing paths. On sized rows, ledger `quantity_after` describes the size balance. Website order items use the same nullable variant keys and snapshots. The website order RPC commits the order and its stock ledger entries together, using the same locked writer as the POS.
+
+The existing internal code is `products.barcode`. Scans select the exact stored code. An exact code takes precedence over a matching product name. A sized product requires colour and size selection before adding it to the cart. Preserve matched product and colour UUIDs. The existing unique index rejects identical codes. The import planner must hold ambiguous, case and whitespace collisions for review. This change does not alter barcode column grants.
+
+Till reads, barcode lookup, new sale preparation and new cash sales require `active` and `publish_to_pos`. The anonymous website reads active, website-published products, their colours, photos and sellable sizes. The migration adds restrictive read policies to prevent earlier permissive catalogue policies from exposing drafts. Manager reads support inactive and archived inventory. A website-only metadata edit using the proposed `website_edit_product` RPC can retain the stored POS flag, colour IDs and size balances. Its expected baseline includes the POS flag, so a stale edit fails. Website-added colours start at zero. Legacy website checkout must be replaced by the verified shared transaction before sized checkout is enabled.
+
+### Website cutover
+
+The current website worktree already consumes this contract. [storefront-shared-size-inventory.patch](docs/storefront-shared-size-inventory.patch) records the original handoff, and the website worktree includes follow-up changes. Its checkout SQL consumes the canonical POS size schema and adds website-specific order history. The POS catalogue migration owns the shared bag, shoe and belt discriminator. Sized shoes can publish independently to either channel. The initial import leaves both channels unpublished and inactive. Belts use colour-level inventory in both channels. The size-tracking mode is reserved for shoes.
+
+Both applications use one physical projection, including archived sizes. Website and POS checkout can sell only unarchived sizes. The website editor retains IDs and current balances, starts new colours at zero, and rejects reclassifying a size-tracked shoe. The private shared stock writer is called by trusted application RPCs. The service role can read sizes and execute the website checkout and import RPCs without direct size write grants.
+
+The importer matches the approved identity, expected colour and size balances, and source claims before writing. A shared application UUID ties stock movements to workbook source rows. A replay returns the recorded outcome without changing later stock. The writer holds matches involving archived sizes or differing systems for explicit review. The workbook compiler uses the shared 32-character bounds. The checked-in execution preview still has zero import-ready products.
+
+### Release gates
+
+1. Review the staging migration ledger and shared schema, including projection triggers, RLS, product publication, Storage configuration, existing code collisions and history references. Keep `20261118110000_pos_private_product_codes.sql` in its own coordinated release.
+2. Validate the multi-image and then the size SQL on isolated fixtures, followed by approved staging. Leave products in colour mode while checking old and new application versions.
+3. Test both applications against the approved schema, including the website editor, sized checkout and stock audit. Exercise concurrent buyers, anonymous and staff sessions, all three photo formats through Storage, and simulated digital settlement. Reconcile product and variant aggregates after each run.
+4. Approve a stock cutoff and identity mapping for the workbook. Verify the patched staging applier and reviewed manifest before execution. Review source matches across workbook digests, expected balances, unknown quantities, and legacy conversions.
+5. Move both applications to the compatible versions before enabling approved shoes. Start with reconciled products without unresolved legacy transactions. If rollback is needed after activation, pause sized transactions and keep the schema and history while correcting forward.
+
+### Website cancellation
+
+Install the website cancellation SQL after the shared size migration and website checkout SQL. The cancellation RPC locks the order and releases only the outstanding deductions recorded for its website request UUID. Release movements use the same variant IDs as the deductions. Status history and inventory release commit together. Cancelled status stays terminal even when a late payment is recorded. Refunds remain separate. For older orders without trusted reservation evidence, cancellation changes status without inferring a stock balance. A colour-tracked shoe with an open website reservation must finish or cancel that order before size conversion.

@@ -67,6 +67,7 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
               <td className="py-1 pr-2">
                 {item.name}
                 {item.color_name ? ` · ${item.color_name}` : ""}
+                {item.size_label ? ` · ${item.size_system} ${item.size_label}` : ""}
                 <br />
                 <span className="text-[10px] opacity-70">
                   @ {formatKes(item.unit_price)}

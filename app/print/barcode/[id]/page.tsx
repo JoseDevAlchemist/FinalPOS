@@ -22,18 +22,18 @@ export default async function BarcodePrintPage({
   if (!product || !product.barcode) notFound();
 
   return (
-    <div className="print-root mx-auto flex min-h-svh w-full max-w-xl flex-col gap-6 px-6 py-10">
+    <div className="print-root product-label-sheet mx-auto flex min-h-svh w-full max-w-xl flex-col gap-6 px-6 py-10">
       <Link
-        href="/manager/products"
+        href={`/manager/products/${product.id}`}
         className="no-print inline-flex w-fit items-center gap-2 text-sm font-semibold text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
-        Back to products
+        Back to product
       </Link>
 
       <BarcodeLabel
         barcode={product.barcode}
-        productName={product.name}
+        colors={product.colors.map(({ id, name }) => ({ id, name }))}
         price={priceAfterDiscount(
           product.basePrice,
           product.discountPercent,

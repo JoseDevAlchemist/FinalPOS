@@ -1,79 +1,78 @@
 "use client";
 
-import JsBarcode from "jsbarcode";
 import { Printer } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { formatKes } from "@/lib/currency";
 
 export function BarcodeLabel({
   barcode,
-  productName,
+  colors,
   price,
 }: {
   barcode: string;
-  productName: string;
+  colors: { id: string; name: string }[];
   price: number;
 }) {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!svgRef.current) return;
-
-    try {
-      JsBarcode(svgRef.current, barcode, {
-        format: "CODE128",
-        width: 2,
-        height: 72,
-        displayValue: true,
-        fontSize: 16,
-        margin: 8,
-        background: "#ffffff",
-        lineColor: "#2b2b2b",
-      });
-    } catch {
-      queueMicrotask(() =>
-        setError("This barcode could not be rendered as CODE128."),
-      );
-    }
-  }, [barcode]);
+  const [colorId, setColorId] = useState(colors[0]?.id ?? "");
+  const [customColor, setCustomColor] = useState("");
+  const [material, setMaterial] = useState("");
+  const color = colors.find((entry) => entry.id === colorId)?.name ?? customColor.trim();
+  const details = [
+    ["Product Code", barcode],
+    ["Material", material.trim()],
+    ["Colour", color],
+    ["Price", formatKes(price)],
+  ];
+  const inputClass = "rounded-lg border border-border bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="barcode-label w-full max-w-sm rounded-2xl border border-border bg-white p-6 text-charcoal shadow-card print:max-w-none print:rounded-none print:border-0 print:shadow-none">
-        <p className="text-center font-serif text-xl font-semibold">
-          {productName}
-        </p>
-        <div className="mt-3 flex justify-center">
-          {error ? (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (material.trim() && color.trim()) window.print();
+      }}
+    >
+      <div className="no-print flex flex-col gap-4">
+        <label className="grid gap-2 text-sm font-semibold">
+          Material
+          <input required maxLength={48} value={material} onChange={(event) => setMaterial(event.target.value)} className={inputClass} />
+        </label>
+        <label className="grid gap-2 text-sm font-semibold">
+          Colour
+          {colors.length > 0 ? (
+            <select value={colorId} onChange={(event) => setColorId(event.target.value)} className={inputClass}>
+              {colors.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            </select>
           ) : (
-            <svg ref={svgRef} aria-label={`Barcode ${barcode}`} />
+            <input required maxLength={48} value={customColor} onChange={(event) => setCustomColor(event.target.value)} className={inputClass} />
           )}
-        </div>
-        <p className="mt-3 text-center text-lg font-semibold">
-          {formatKes(price)}
-        </p>
+        </label>
       </div>
 
-      <div className="no-print flex flex-wrap items-center gap-3">
+      <dl className="product-label bg-white text-charcoal shadow-card print:shadow-none">
+        {details.map(([label, value]) => (
+          <div key={label} className="grid grid-cols-[0.9in_1fr] gap-x-1">
+            <dt className="font-semibold">{label}</dt>
+            <dd className="wrap-anywhere">{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="no-print flex flex-col items-start gap-2">
         <button
-          type="button"
-          onClick={() => window.print()}
-          disabled={Boolean(error)}
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-cream transition-colors hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+          type="submit"
+          disabled={!material.trim() || !color.trim()}
+          className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
         >
           <Printer aria-hidden="true" className="size-4" />
-          Print label
+          Print Label
         </button>
         <p className="text-sm text-muted">
-          The print dialog uses the 80mm roll setup already configured for
-          receipts.
+          Prints in the first position on Avery 5160 US Letter stock. Use Actual Size (100%) and turn off headers and footers.
         </p>
       </div>
-    </div>
+    </form>
   );
 }

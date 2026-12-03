@@ -50,7 +50,7 @@ select throws_ok($$select pg_temp.adjust(gen_random_uuid(),-6)$$,'23514','invali
 select is((select stock_quantity from public.products where id='f2000000-0000-4000-8000-000000000001'),5,'rejected adjustment rolls back');
 select is(pg_temp.cashier(),'f0000000-0000-4000-8000-000000000003'::uuid,'linked cashier created');
 select is(pg_temp.cashier(),'f0000000-0000-4000-8000-000000000003'::uuid,'cashier replay safe');
-select throws_ok($$select pg_temp.cashier('f0000000-0000-4000-8000-000000000004','1234')$$,'23505','pin_in_use','active duplicate PIN rejected');
+select throws_ok($$select pg_temp.cashier('f0000000-0000-4000-8000-000000000004')$$,'23505','pin_in_use','active duplicate PIN rejected');
 select is((select role from public.pos_users where id='f0000000-0000-4000-8000-000000000003'),'cashier','role is fixed to cashier');
 select throws_ok($$select pin_hash from public.pos_users$$,'42501',null,'even managers cannot read PIN hashes');
 select ok(not exists(select 1 from public.pos_management_events where client_uuid='f0000000-0000-4000-8000-000000000003' and (payload::text like '%8429%' or payload::text like '%pin%')),'audit contains no PIN or verifier');

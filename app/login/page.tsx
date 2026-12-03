@@ -10,14 +10,14 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <main className="grid min-h-svh flex-1 lg:grid-cols-2">
+    <main className="grid min-h-svh flex-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <BrandPanel />
 
-      <section className="flex items-center justify-center bg-background px-6 py-14 lg:px-12">
-        <div className="w-full max-w-md">
-          <div className="mb-8 flex justify-center lg:hidden">
-            <BrandMark size={64} />
-          </div>
+      <section className="flex flex-col bg-background px-6 py-10 sm:px-10 lg:px-12">
+        <div className="flex items-center justify-center lg:hidden">
+          <BrandMark size={52} tagline />
+        </div>
+        <div className="flex flex-1 items-center justify-center py-8">
           <PinKeypad />
         </div>
       </section>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Delete, Loader2, ShieldCheck } from "lucide-react";
+import { Delete, Loader2, LogIn } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -30,6 +30,7 @@ export function PinKeypad() {
   const [submitting, setSubmitting] = useState(false);
   const [lockedUntil, setLockedUntil] = useState(0);
   const [now, setNow] = useState(0);
+  const [rejections, setRejections] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const redirectTimer = useRef<number | null>(null);
@@ -77,6 +78,7 @@ export function PinKeypad() {
 
       if (!response.ok) {
         setPin("");
+        setRejections((count) => count + 1);
 
         if (response.status === 429) {
           const seconds = body?.retryAfterSeconds ?? 30;
@@ -164,17 +166,20 @@ export function PinKeypad() {
       className="flex w-full max-w-sm flex-col items-center"
     >
       <header className="w-full text-center">
-        <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
-          Pedigree Point of Sale
+        <p className="hidden text-xs font-semibold tracking-[0.22em] text-muted uppercase lg:block">
+          Pedigree POS
+        </p>
+        <h1 className="font-serif lg:mt-3 text-4xl font-semibold tracking-tight text-foreground">
+          Enter your staff PIN
         </h1>
         <p className="mt-2 text-sm text-muted">
-          Sales • Inventory • Store Management
+          Tap the keypad or type the four digits.
         </p>
       </header>
 
-      <div className="mt-10 flex w-full flex-col items-center">
-        <label htmlFor="pos-pin" className="mb-3 text-sm font-medium">
-          Enter your PIN
+      <div className="mt-8 flex w-full flex-col items-center">
+        <label htmlFor="pos-pin" className="sr-only">
+          Staff PIN
         </label>
         <input
           id="pos-pin"
@@ -196,33 +201,45 @@ export function PinKeypad() {
               void submit(next);
             }
           }}
-          className="sr-only"
+          className="peer sr-only"
         />
 
         <div
+          key={rejections}
           aria-hidden="true"
           onClick={() => inputRef.current?.focus()}
-          className="mt-2 flex cursor-text justify-center gap-3"
+          className={`flex cursor-text justify-center gap-3 rounded-2xl p-1 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent ${
+            rejections > 0 ? "motion-safe:animate-pin-shake" : ""
+          }`}
         >
           {Array.from({ length: PIN_LENGTH }).map((_, index) => {
             const filled = index < pin.length;
+            const current = index === pin.length && !locked && !submitting;
             return (
               <span
                 key={index}
-                className={`size-4 rounded-full border transition-all duration-150 ${
-                  filled
-                    ? "scale-110 border-primary bg-primary"
-                    : "border-border bg-well"
+                className={`grid h-14 w-12 place-items-center rounded-xl border-2 bg-card transition-colors duration-150 ${
+                  error !== null || locked
+                    ? "border-danger/60"
+                    : filled || current
+                      ? "border-primary"
+                      : "border-primary/25"
                 }`}
-              />
+              >
+                <span
+                  className={`size-3 rounded-full bg-primary transition-transform duration-150 ${
+                    filled ? "scale-100" : "scale-0"
+                  }`}
+                />
+              </span>
             );
           })}
         </div>
 
-        <div className="mt-4 min-h-6 w-full text-center">
+        <div className="mt-3 min-h-6 w-full text-center" aria-live="polite">
           {locked ? (
             <p role="alert" className="text-sm font-medium text-danger">
-              Locked — {secondsLeft}s
+              Too many attempts. Try again in {secondsLeft}s.
             </p>
           ) : error !== null ? (
             <p
@@ -232,11 +249,13 @@ export function PinKeypad() {
             >
               {error}
             </p>
+          ) : submitting ? (
+            <p className="text-sm font-medium text-muted">Checking PIN…</p>
           ) : null}
         </div>
       </div>
 
-      <div className="mt-8 grid w-full max-w-xs grid-cols-3 gap-4 md:max-w-sm md:gap-6">
+      <div className="mt-6 grid w-full max-w-xs grid-cols-3 gap-3 sm:gap-4">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
           <KeypadButton
             key={digit}
@@ -262,16 +281,20 @@ export function PinKeypad() {
         <button
           type="submit"
           disabled={locked || submitting || pin.length === 0}
-          className="flex h-16 items-center justify-center rounded-2xl bg-primary text-cream transition-colors hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-16 items-center justify-center gap-2 rounded-2xl bg-primary text-base font-semibold text-cream shadow-card transition-colors hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-well disabled:text-muted disabled:shadow-none"
         >
           {submitting ? (
-            <Loader2 aria-hidden="true" className="size-6 animate-spin" />
+            <Loader2 aria-hidden="true" className="size-5 animate-spin" />
           ) : (
-            <ShieldCheck aria-hidden="true" className="size-6" />
+            <LogIn aria-hidden="true" className="size-5" />
           )}
-          <span className="sr-only">Sign in</span>
+          {submitting ? <span className="sr-only">Signing in</span> : "Enter"}
         </button>
       </div>
+
+      <p className="mt-8 text-center text-sm text-muted">
+        Forgot your PIN? Ask the shop manager.
+      </p>
     </form>
   );
 }
@@ -293,7 +316,7 @@ function KeypadButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={ariaLabel}
-      className="h-16 rounded-2xl border border-border bg-card text-2xl font-semibold text-foreground shadow-card transition-[transform,background-color,border-color] duration-150 hover:border-primary/50 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+      className="h-16 rounded-2xl border border-border bg-card text-2xl font-semibold tabular-nums text-foreground shadow-card transition-[transform,background-color,border-color] duration-150 hover:border-primary/50 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
     >
       {children}
     </button>

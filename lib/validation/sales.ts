@@ -23,6 +23,7 @@ export const cashSaleSchema = z.object({
   cart_items: z.array(z.object({
     product_id: z.string().uuid(),
     color_id: z.string().uuid(),
+    size_id: z.string().uuid().optional(),
     quantity: z.number().int().min(1).max(1000),
     price_at_sale: z.number().int().min(0).max(2147483647),
   })).min(1).max(100),
@@ -51,6 +52,8 @@ export const saleRecordSchema = z.object({
       unit_price: z.number().int(),
       line_total: z.number().int(),
       color_name: z.string().nullable().optional(),
+      size_label: z.string().nullable().optional(),
+      size_system: z.string().nullable().optional(),
     }),
   ),
   idempotent: z.boolean().optional(),

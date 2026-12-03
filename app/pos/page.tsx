@@ -18,7 +18,7 @@ export default async function PosHome() {
             New sale
           </h1>
           <p className="mt-1 text-sm text-muted">
-            Scan a barcode or search the catalogue. Prices come from the server.
+            Search by product name or code, or scan a barcode. Prices come from the server.
           </p>
         </div>
       </header>

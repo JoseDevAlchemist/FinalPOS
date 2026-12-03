@@ -52,7 +52,7 @@ test("mocked Flutterwave card modal recovers lost verification and prints one pe
     await page.goto("/login");
     for (const digit of "1234") await page.getByRole("button", { name: digit, exact: true }).click();
     await expect(page).toHaveURL(/\/pos$/);
-    await page.getByRole("textbox", { name: "Search products or type a barcode" }).fill(name);
+    await page.getByRole("textbox", { name: "Search by product name or code" }).fill(name);
     await page.getByRole("button", { name: "Find", exact: true }).click();
     await page.getByRole("button", { name: /^Charge / }).click();
     const checkout = page.getByRole("dialog", { name: "Checkout", exact: true });

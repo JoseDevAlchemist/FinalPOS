@@ -214,3 +214,44 @@ body {
   .digital-print-root > dialog { position: static !important; width: 100% !important; max-width: none !important; max-height: none !important; padding: 0 !important; border: 0 !important; overflow: visible !important; }
   .digital-document { width: 100% !important; max-width: none !important; box-shadow: none !important; }
 }
+
+.product-label {
+  box-sizing: border-box;
+  width: 2.625in;
+  min-height: 1in;
+  padding: 0.07in 0.1in;
+  font-family: Arial, sans-serif;
+  font-size: 8pt;
+  line-height: 1.15;
+}
+
+@page product-label-sheet {
+  size: letter;
+  margin: 0;
+}
+
+@media print {
+  .print-root.product-label-sheet {
+    page: product-label-sheet;
+    width: auto !important;
+    min-height: 0;
+    /* Avery 5160 first label on a Letter sheet. */
+    padding: 0.5in 0 0 0.1875in !important;
+  }
+
+  .product-label {
+    break-inside: avoid;
+  }
+}
+
+/* A rejected PIN nudges the slots sideways once. Applied with `motion-safe:`,
+   so it never runs when the device asks for reduced motion. */
+@theme {
+  --animate-pin-shake: pin-shake 360ms ease-in-out;
+
+  @keyframes pin-shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-6px); }
+    40%, 80% { transform: translateX(6px); }
+  }
+}

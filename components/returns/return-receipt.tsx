@@ -33,7 +33,7 @@ export function ReturnReceiptModal({ receipt, onClose }: { receipt: ReturnReceip
           <dt>Manager</dt><dd className="text-right">{receipt.processed_by_name}</dd>
         </dl>
         <table className="my-3 w-full text-left"><thead><tr><th scope="col">Item</th><th scope="col" className="text-right">Qty</th><th scope="col" className="text-right">Refund</th></tr></thead>
-          <tbody>{receipt.items.map((item) => <tr key={item.id} className="align-top"><td className="py-2 pr-2">{item.product_name}{item.color_name ? ` · ${item.color_name}` : ""}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{formatKes(item.refund_amount)}</td></tr>)}</tbody>
+          <tbody>{receipt.items.map((item) => <tr key={item.id} className="align-top"><td className="py-2 pr-2">{item.product_name}{item.color_name ? ` · ${item.color_name}` : ""}{item.size_label ? ` · ${item.size_system} ${item.size_label}` : ""}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{formatKes(item.refund_amount)}</td></tr>)}</tbody>
         </table>
         <p className="border-y border-dashed border-current py-3 text-right text-sm font-bold">REFUND: {formatKes(receipt.refund_amount)}</p>
         <p className="mt-3 break-words">Reason: {receipt.reason}</p>

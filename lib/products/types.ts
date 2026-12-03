@@ -1,4 +1,4 @@
-export const PRODUCT_CATEGORIES = ["bag", "shoe"] as const;
+export const PRODUCT_CATEGORIES = ["bag", "shoe", "belt"] as const;
 export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
 
 export const PRODUCT_ANGLES = [
@@ -31,6 +31,14 @@ export interface CatalogueImage {
   sortOrder: number;
 }
 
+export interface CatalogueSize {
+  id: string;
+  system: string;
+  label: string;
+  stockQuantity: number;
+  archived: boolean;
+}
+
 export interface CatalogueColor {
   id: string;
   name: string;
@@ -38,6 +46,7 @@ export interface CatalogueColor {
   sortOrder: number;
   stockQuantity: number;
   images: CatalogueImage[];
+  sizes: CatalogueSize[];
 }
 
 export interface CatalogueProduct {
@@ -46,9 +55,12 @@ export interface CatalogueProduct {
   slug: string;
   description: string;
   category: ProductCategory;
+  categoryId?: string | null;
+  basePriceUsd?: number | null;
   basePrice: number;
   discountPercent: number;
   barcode: string | null;
+  stockTrackingMode: "color" | "size";
   active: boolean;
   isWebsitePublished: boolean;
   createdAt: string;
@@ -72,11 +84,48 @@ export function productPrimaryColor(product: CatalogueProduct): CatalogueColor |
 }
 
 export function categoryLabel(category: ProductCategory): string {
-  return category === "bag" ? "Bags" : "Shoes";
+  return { bag: "Bags", shoe: "Shoes", belt: "Belts" }[category];
 }
 
 export function colorPrimaryImage(color: CatalogueColor | null): string | null {
   return color?.images.find((image) => image.angle === "front" && image.imageUrl)?.imageUrl
     ?? color?.images.find((image) => image.imageUrl)?.imageUrl
     ?? null;
+}
+
+export interface ProductCategoryOption {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
+}
+
+export function categoryBranch(
+  categories: ProductCategoryOption[],
+  id: string,
+): ProductCategoryOption[] {
+  const branch: ProductCategoryOption[] = [];
+  let entry = categories.find((category) => category.id === id);
+  while (entry && !branch.some((category) => category.id === entry?.id)) {
+    branch.unshift(entry);
+    const parentId = entry.parentId;
+    entry = categories.find((category) => category.id === parentId);
+  }
+  return branch;
+}
+
+export function preferredProductAngles(category: ProductCategory): ProductAngle[] {
+  const preferred: ProductAngle[] = category === "shoe"
+    ? ["front", "laces", "side", "back", "bottom"]
+    : ["front", "side-left", "side-right", "top", "back"];
+  return [...preferred, ...PRODUCT_ANGLES.filter((angle) => !preferred.includes(angle))];
+}
+
+export function catalogueCategory(categories: ProductCategoryOption[] | null, selection: string, fallback: ProductCategory): ProductCategory {
+  if (!categories) return selection === "shoe" || selection === "belt" ? selection : "bag";
+  const root = categoryBranch(categories, selection)[0];
+  if (!root) return fallback;
+  const label = `${root.slug} ${root.name}`;
+  if (/belt/i.test(label)) return "belt";
+  return /shoe|sneaker|boot|sandal|loafer|heel/i.test(label) ? "shoe" : "bag";
 }

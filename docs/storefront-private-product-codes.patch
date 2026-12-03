@@ -1,0 +1,163 @@
+--- a/lib/api.ts
++++ b/lib/api.ts
+@@ -332,7 +332,8 @@
+   }
+ }
+ 
+-const PRODUCT_SELECT = "*, product_colors!inner(*, product_images(*))";
++const PRODUCT_SELECT =
++  "id, name, slug, description, category, category_id, base_price, base_price_usd, discount_percent, featured, created_at, product_colors!inner(*, product_images(*))";
+ 
+ function withShopColors(product: Product): Product {
+   const available = product.colors.filter((color) => color.stockQuantity > 0);
+--- a/lib/mappers.ts
++++ b/lib/mappers.ts
+@@ -21,7 +21,11 @@
+ type ImageRow = Tables<"product_images">;
+ 
+ /** The nested shape one PostgREST select produces, with the joins typed. */
+-export type ProductWithRelations = ProductRow & {
++export type ProductWithRelations = Pick<
++  ProductRow,
++  "id" | "name" | "slug" | "description" | "category" | "category_id" |
++  "base_price" | "base_price_usd" | "discount_percent" | "featured" | "created_at"
++> & {
+   product_colors: (ColorRow & { product_images: ImageRow[] })[];
+ };
+ 
+--- a/lib/admin-api.ts
++++ b/lib/admin-api.ts
+@@ -188,11 +188,7 @@
+ /**
+  * Every product the admin can see, including inactive ones.
+  *
+- * `search` matches name or slug, case-insensitively. `ilike` with the wildcards
+- * inline rather than `like` with a parameter: PostgREST has no `ilike` operator
+- * that takes a separate pattern argument, so `%` has to be part of the value.
+- * The value is a bound parameter, not concatenated SQL, so there is no injection
+- * here — the wildcards are in the pattern string only.
++ * `search` matches name or internal product code, case-insensitively.
+  */
+ export async function listProducts(filters?: {
+   category?: Product["category"];
+@@ -213,10 +209,8 @@
+ 
+   const search = filters?.search?.trim();
+   if (search) {
+-    /* `*` inside an ilike pattern is a literal star. Someone searching for a
+-       product called "Ngong*" should get the bag named Ngong, not everything. */
+-    const pattern = search.replace(/[\\%_]/g, (char) => `\\${char}`);
+-    query = query.ilike("name", `%${pattern}%`);
++    const pattern = JSON.stringify(`%${search.replace(/[\\%_*]/g, "\\$&")}%`);
++    query = query.or(`name.ilike.${pattern},barcode.ilike.${pattern}`);
+   }
+ 
+   const { data, error } = await query;
+--- a/components/admin/ProductForm.tsx
++++ b/components/admin/ProductForm.tsx
+@@ -991,7 +991,7 @@
+             rel="noopener"
+             className="inline-flex min-h-10 items-center rounded-full border border-border px-4 text-sm font-semibold text-foreground hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+           >
+-            Print label
++            Print Label
+           </a>
+         ) : null}
+ 
+--- a/components/admin/ProductFilters.tsx
++++ b/components/admin/ProductFilters.tsx
+@@ -165,7 +165,7 @@
+   return (
+     <div className="relative w-full sm:w-64">
+       <label htmlFor="product-search" className="sr-only">
+-        Search products by name
++        Search by name or product code
+       </label>
+ 
+       <input
+@@ -186,7 +186,7 @@
+             onClear();
+           }
+         }}
+-        placeholder="Search products"
++        placeholder="Search by name or product code"
+         className="h-10 w-full rounded-full border border-border bg-card pr-9 pl-4 text-sm text-foreground transition-colors duration-150 ease-out placeholder:text-muted/60 focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+       />
+ 
+--- a/components/pos/product-label.tsx
++++ b/components/pos/product-label.tsx
+@@ -1,16 +1,32 @@
+ "use client";
++
++import { useState } from "react";
+ 
+ type ProductLabelProps = {
+   code: string;
+-  name: string;
+   colour: string;
+   price: string;
+ };
+ 
+-export function ProductLabel({ code, name, colour, price }: ProductLabelProps) {
++export function ProductLabel({ code, colour, price }: ProductLabelProps) {
++  const [material, setMaterial] = useState("");
+   return (
+-    <main className="mx-auto flex flex-col items-center gap-4 p-6 print:m-0 print:block print:p-0">
+-      <style>{`@page { size: 2.625in 1in; margin: 0; }`}</style>
++    <main className="product-label-sheet mx-auto flex flex-col items-center gap-4 p-6 print:m-0 print:block print:p-0">
++      <style>{`
++        @page product-label { size: letter; margin: 0; }
++        @media print {
++          .product-label-sheet { page: product-label; padding: 0.5in 0 0 0.1875in !important; }
++        }
++      `}</style>
++      <label className="grid gap-2 text-sm font-semibold print:hidden">
++        Material
++        <input
++          value={material}
++          onChange={(event) => setMaterial(event.target.value)}
++          maxLength={48}
++          className="rounded-lg border border-border bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
++        />
++      </label>
+       <article
+         aria-label="Product label"
+         className="flex min-h-[1in] w-[2.625in] flex-col justify-center gap-[2pt] border border-neutral-300 bg-white px-[8pt] py-[4pt] font-[Arial,sans-serif] leading-none text-black print:break-inside-avoid print:border-transparent"
+@@ -18,19 +34,23 @@
+         <p className={`[overflow-wrap:anywhere] font-bold ${code.length > 28 ? "text-[7pt]" : "text-[12pt]"}`}>
+           {code}
+         </p>
+-        <p className="text-[9pt] font-semibold [overflow-wrap:anywhere]">{name}</p>
++        <p className="text-[9pt] font-semibold [overflow-wrap:anywhere]">Material: {material.trim()}</p>
+         <div className="flex items-baseline justify-between gap-[4pt] text-[8pt]">
+-          <p className="min-w-0 [overflow-wrap:anywhere]">{colour}</p>
++          <p className="min-w-0 [overflow-wrap:anywhere]">Colour: {colour}</p>
+           <p className="shrink-0 font-bold whitespace-nowrap tabular-nums">{price}</p>
+         </div>
+       </article>
+       <button
+         type="button"
+         onClick={() => window.print()}
+-        className="min-h-11 cursor-pointer rounded-full bg-primary px-5 text-sm font-semibold text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent print:hidden"
++        disabled={!material.trim()}
++        className="min-h-11 cursor-pointer disabled:opacity-60 rounded-full bg-primary px-5 text-sm font-semibold text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent print:hidden"
+       >
+-        Print label
++        Print Label
+       </button>
++      <p className="text-sm text-muted print:hidden">
++        Prints in the first position on Avery 5160 US Letter stock. Use Actual Size (100%) and turn off headers and footers.
++      </p>
+     </main>
+   );
+ }
+--- a/app/(labels)/admin/products/[id]/label/page.tsx
++++ b/app/(labels)/admin/products/[id]/label/page.tsx
+@@ -26,7 +26,6 @@
+   return (
+     <ProductLabel
+       code={product.barcode.trim()}
+-      name={product.name}
+       colour={variant.name}
+       price={formatPrice(effectivePrice(product.basePrice, product.discountPercent))}
+     />

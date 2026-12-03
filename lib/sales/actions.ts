@@ -31,7 +31,7 @@ function explain(error: unknown): string {
   if (/cart_empty/i.test(message)) {
     return "The cart is empty.";
   }
-  if (/product_unavailable|color_not_found|P0002/i.test(message) || code === "P0002") {
+  if (/product_unavailable|color_not_found|size_stock_requires_size_id|P0002/i.test(message) || code === "P0002") {
     return "A product or colour is no longer available. Refresh the till and try again.";
   }
   if (/not_authorized|42501/i.test(message) || code === "42501") {
@@ -75,7 +75,7 @@ export async function createSaleAction(input: unknown): Promise<SaleActionResult
       .select(`id, client_uuid, staff_name, subtotal, discount_percent,
         discount_amount, total, payment_method, payment_status, cash_tendered,
         change_due, created_at,
-        items:pos_sale_items(name, quantity, unit_price, line_total, color_name)`)
+        items:pos_sale_items(name, quantity, unit_price, line_total, color_name, size_system, size_label)`)
       .eq("client_uuid", parsed.data.client_uuid)
       .eq("staff_id", staff.id)
       .single();

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { receiptSearchSchema, returnReceiptSchema, returnSaleSchema, returnSaleSummarySchema } from "@/lib/validation/returns";
 
-const RETURN_SELECT = "id,sale_id,processed_by_name,refund_amount,reason,created_at,items:pos_return_items(id,product_name,color_name,quantity,refund_amount)";
+const RETURN_SELECT = "id,sale_id,processed_by_name,refund_amount,reason,created_at,items:pos_return_items(id,product_name,color_name,size_system,size_label,quantity,refund_amount)";
 
 export async function findReturnSales(receipt: string) {
   const term = receiptSearchSchema.parse(receipt);

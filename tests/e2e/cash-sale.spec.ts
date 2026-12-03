@@ -72,7 +72,7 @@ test("scan → cash action → persisted sale and stock → 80mm receipt", async
   await page.getByRole("button", { name: "Shoes", exact: true }).click();
   await expect(page.locator("article").filter({ hasText: "Karura Tote" })).toHaveCount(0);
   await page.getByRole("button", { name: "All products", exact: true }).click();
-  const search = page.getByRole("textbox", { name: "Search products or type a barcode" });
+  const search = page.getByRole("textbox", { name: "Search by product name or code" });
   await search.fill("Karura");
   await search.press("Enter");
   await expect(page.locator("article")).toHaveCount(1);
@@ -254,4 +254,80 @@ test("selected colours stay separate in cart and only the sold colour loses stoc
     .eq("staff_id", staffId).gte("created_at", started).single();
   expect(sale.error).toBeNull();
   expect(sale.data).toMatchObject({ items: [{ color_id: blackId, color_name: "Black", quantity: 1 }] });
+});
+
+test("the internal code selects shoe sizes and two tills cannot sell the same last unit", async ({ page }) => {
+  const [cashier, manager] = await Promise.all([staffClient(), staffClient("grace-wanjiru@pedigree.local")]);
+  const product = randomUUID();
+  const color = randomUUID();
+  const code = `SIZE-${product}`;
+  const inserted = await admin.from("products").insert({
+    id: product, name: "Size concurrency fixture", slug: code.toLowerCase(), barcode: code,
+    category: "shoe", base_price: 100, active: true, publish_to_pos: true, is_website_published: false,
+  });
+  if (inserted.error) throw inserted.error;
+  const colored = await admin.from("product_colors").insert({
+    id: color, product_id: product, color_name: "Test", color_hex: "#000000", stock_quantity: 2,
+  });
+  if (colored.error) throw colored.error;
+
+  const allocation = {
+    p_client_uuid: randomUUID(), p_product_id: product,
+    p_sizes: ["40", "41"].map((size_label) => ({ color_id: color, size_system: "EU", size_label, stock_quantity: 1 })),
+  };
+  const setup = await manager.rpc("pos_manager_enable_size_tracking", allocation);
+  expect(setup.error).toBeNull();
+  expect((await page.request.post("/api/auth/login", { data: { pin: "1234" } })).ok()).toBe(true);
+  await page.goto("/pos");
+  const search = page.getByRole("textbox", { name: "Search by product name or code" });
+  await search.fill(code);
+  await search.press("Enter");
+  const card = page.locator("article").filter({ has: page.getByRole("heading", { name: "Size concurrency fixture", exact: true }) });
+  const add = card.getByRole("button", { name: "Add to cart" });
+  await expect(add).toBeDisabled();
+  const sizesInput = card.getByRole("combobox", { name: "Size concurrency fixture size" });
+  await sizesInput.selectOption({ label: "EU 40 · 1 in stock" });
+  await add.click();
+  await sizesInput.selectOption({ label: "EU 41 · 1 in stock" });
+  await add.click();
+  await expect(page.locator("aside li").filter({ hasText: "EU 40" })).toHaveCount(1);
+  await expect(page.locator("aside li").filter({ hasText: "EU 41" })).toHaveCount(1);
+
+  const variant = await admin.from("product_color_sizes").select("id").eq("color_id", color).eq("size_label", "40").single();
+  if (variant.error) throw variant.error;
+  const uuid = [randomUUID(), randomUUID()];
+  const saleArgs = {
+    p_total_kes: 100, p_payment_method: "cash", p_amount_tendered: 100,
+    p_items: [{ product_id: product, color_id: color, size_id: variant.data.id, quantity: 1, price_at_sale: 100 }],
+  };
+  const results = await Promise.all([
+    cashier.rpc("pos_record_sale", { ...saleArgs, p_client_uuid: uuid[0], p_cashier_id: staffId }),
+    manager.rpc("pos_record_sale", { ...saleArgs, p_client_uuid: uuid[1], p_cashier_id: "a1c9f1e2-0000-4000-8000-000000000002" }),
+  ]);
+  expect(results.filter((result) => result.data === true)).toHaveLength(1);
+  expect(results.filter((result) => result.error?.code === "23514")).toHaveLength(1);
+
+  expect((await manager.rpc("pos_manager_enable_size_tracking", allocation)).error).toBeNull();
+  const sizes = await admin.from("product_color_sizes").select("size_label,stock_quantity").eq("color_id", color).order("size_label");
+  expect(sizes.data).toEqual([{ size_label: "40", stock_quantity: 0 }, { size_label: "41", stock_quantity: 1 }]);
+  const movements = await admin.from("stock_movements").select("size_id,delta,quantity_after").eq("product_id", product);
+  expect(movements.data).toEqual([{ size_id: variant.data.id, delta: -1, quantity_after: 0 }]);
+  const sibling = await admin.from("product_color_sizes").select("id").eq("color_id", color).eq("size_label", "41").single();
+  if (sibling.error) throw sibling.error;
+  const [siblingSale, siblingAdjustment] = await Promise.all([
+    cashier.rpc("pos_record_sale", {
+      ...saleArgs, p_client_uuid: randomUUID(), p_cashier_id: staffId,
+      p_items: [{ ...saleArgs.p_items[0], size_id: sibling.data.id }],
+    }),
+    manager.rpc("pos_manager_adjust_size_stock", {
+      p_client_uuid: randomUUID(), p_product_id: product, p_color_id: color, p_size_id: sibling.data.id,
+      p_delta: 2, p_reason: "Concurrent test delivery",
+    }),
+  ]);
+  expect(siblingSale.data).toBe(true);
+  expect(siblingAdjustment.error).toBeNull();
+  const siblingStock = await admin.from("product_color_sizes").select("stock_quantity").eq("id", sibling.data.id).single();
+  expect(siblingStock.data).toEqual({ stock_quantity: 2 });
+  const projected = await admin.from("products").select("stock_quantity").eq("id", product).single();
+  expect(projected.data).toEqual({ stock_quantity: 2 });
 });

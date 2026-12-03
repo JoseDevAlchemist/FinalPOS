@@ -7,21 +7,18 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useToast } from "@/components/ui/toast";
 import { adjustStock } from "@/lib/products/actions";
 
-interface RestockColor {
-  id: string;
-  name: string;
-  hex: string;
-  stockQuantity: number;
-}
+import type { CatalogueColor, CatalogueProduct } from "@/lib/products/types";
 
 export function QuickRestock({
   productId,
   productName,
   colors,
+  stockTrackingMode,
 }: {
   productId: string;
   productName: string;
-  colors: RestockColor[];
+  colors: CatalogueColor[];
+  stockTrackingMode: CatalogueProduct["stockTrackingMode"];
 }) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -34,6 +31,7 @@ export function QuickRestock({
     return () => { element?.close(); if (previous instanceof HTMLElement) previous.focus(); };
   }, [open]);
   const [colorId, setColorId] = useState(colors[0]?.id ?? "");
+  const [sizeId, setSizeId] = useState("");
   const [delta, setDelta] = useState("1");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +40,9 @@ export function QuickRestock({
   const toast = useToast();
 
   const selected = colors.find((color) => color.id === colorId) ?? colors[0];
+
+  const sized = stockTrackingMode === "size";
+  const size = sized ? selected?.sizes.find((entry) => entry.id === sizeId) : undefined;
 
   function close() {
     if (pending) return;
@@ -58,6 +59,10 @@ export function QuickRestock({
       return;
     }
 
+    if (sized && !size) {
+      setError("Choose a size to adjust.");
+      return;
+    }
     requestId.current ??= crypto.randomUUID();
     startTransition(async () => {
       try {
@@ -65,6 +70,7 @@ export function QuickRestock({
           clientUuid: requestId.current,
           productId,
           colorId: selected.id,
+          sizeId: size?.id,
           delta: Number(delta),
           reason,
         });
@@ -76,7 +82,7 @@ export function QuickRestock({
 
         toast.success(
           "Stock adjusted",
-          `${productName} · ${selected.name} now has ${result.data.stockQuantity}.`,
+          `${productName} · ${selected.name}${size ? ` · ${size.system} ${size.label}` : ""} now has ${result.data.stockQuantity}.`,
         );
         requestId.current = null;
         setOpen(false);
@@ -131,7 +137,7 @@ export function QuickRestock({
                 <select
                   autoFocus
                   value={colorId}
-                  onChange={(event) => setColorId(event.target.value)}
+                  onChange={(event) => { setColorId(event.target.value); setSizeId(""); }}
                   className="h-10 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   {colors.map((color) => (
@@ -141,6 +147,21 @@ export function QuickRestock({
                   ))}
                 </select>
               </label>
+
+              {sized ? (
+                <label className="flex flex-col gap-2 text-sm font-semibold">
+                  Size
+                  <select required value={sizeId} onChange={(event) => setSizeId(event.target.value)}
+                    className="h-10 rounded-lg border border-border bg-background px-3 focus-visible:outline-2 focus-visible:outline-accent">
+                    <option value="">Choose a size</option>
+                    {selected?.sizes.map((entry) => (
+                      <option value={entry.id} key={entry.id}>
+                        {entry.system} {entry.label}{entry.archived ? " (archived)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
 
               <div className="flex items-center justify-between rounded-xl border border-border bg-well px-3 py-2 text-sm">
                 <span className="font-semibold text-foreground">
@@ -152,7 +173,7 @@ export function QuickRestock({
                     className="size-3 rounded-full border border-border"
                     style={{ backgroundColor: selected?.hex }}
                   />
-                  {selected?.stockQuantity ?? 0}
+                  {sized ? size?.stockQuantity ?? "—" : selected?.stockQuantity ?? 0}
                 </span>
               </div>
 

@@ -48,7 +48,7 @@ export async function processReturnWithPin(form: FormData) {
     const result = z.object({ return_id: z.string().uuid().optional(), error: z.string().optional() }).parse(data);
     if (result.error || !result.return_id) return { ok: false as const, error: result.error === "pin_locked" ? "Too many PIN attempts. Wait 30 seconds and ask the manager to retry." : "Manager PIN was not accepted. Ask an active, linked manager to authorize.", uncertain: false };
     const receipt = await admin.from("pos_returns")
-      .select("id,sale_id,processed_by_name,refund_amount,reason,created_at,items:pos_return_items(id,product_name,color_name,quantity,refund_amount)")
+      .select("id,sale_id,processed_by_name,refund_amount,reason,created_at,items:pos_return_items(id,product_name,color_name,size_system,size_label,quantity,refund_amount)")
       .eq("id", result.return_id).eq("requested_by", cashier.id).single();
     if (receipt.error) throw new Error("Receipt unavailable");
     const saved = returnReceiptSchema.parse(receipt.data);

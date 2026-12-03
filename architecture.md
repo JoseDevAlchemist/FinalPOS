@@ -548,3 +548,40 @@ and `product-images` Storage bucket. The catalogue RPC persists the public URLs
 alongside barcode, category, variants and stock movements. The USD figure is a
 preview calculated from the shared rate. The till receives only a boolean for
 Flutterwave availability.
+
+### Internal product codes and labels
+
+The shared product row stores the SKU in `barcode`. Public catalogue queries
+use an explicit projection under RLS. The shared migration withholds that
+column from direct anonymous and authenticated queries. The POS server checks
+staff authorization before reading product codes with its server-only client.
+The manager print route uses the saved code and effective KES price. The
+operator selects a saved colour and enters the material for that print.
+
+### Catalogue image staging
+
+Create and edit share a per-colour file picker, drop area and angle editor.
+Device-local previews use revocable object URLs. On save, the manager-only
+upload action validates MIME, file size and decodable content before transferring
+the original bytes to Storage. Content-derived object keys let an interrupted
+upload retry without overwriting a live photo. The form reuses successful
+uploads and stops before any catalogue mutation if a photo fails. An uncertain
+catalogue response keeps the exact payload and request ID for confirmation.
+
+Storage and PostgreSQL commit separately. Abandoned saves may leave an
+unused Storage object. Photo removal edits the database reference and preserves
+the object for any other reference. The catalogue RPC commits the product,
+colour IDs, photo links, publication state and opening ledger entries atomically.
+
+### Catalogue save boundaries
+
+The catalogue RPC checks the active manager directly and verifies the actor,
+kind and payload recorded by the private request-claim helper. New photo links
+must match the RPC's trusted Storage origin and an existing object in the
+product's directory. Existing legacy links can remain on their saved variant.
+An edit retires a colour by deletion only when it has zero stock and no known
+history or foreign-key references beyond photo metadata.
+
+## Shared size inventory
+
+Colour-tracked products retain the current inventory path. A manager can allocate an existing shoe's balance to stable colour/size IDs in one reconciled transaction. Sized inventory flows from the size row to its colour and then to the product aggregate. POS sales, returns and adjustments take product and colour locks before changing a size and write an exact-variant ledger entry inside the business transaction. The till and stock dialog follow the same variant identity. The transactional website editor can continue to change metadata and photos while preserving these identities and balances. Website checkout and the import writer use the same locked stock change and write inventory movements in their transactions. The website patch consumes the POS migration and adds website order history. [Database contract](database-contract.md#shared-shoe-size-inventory-review)

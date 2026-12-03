@@ -41,7 +41,7 @@ test("cashier shares premium quotes/receipts and uses manager PIN approval witho
     await page.goto("/login");
     for (const digit of "1234") await page.getByRole("button", { name: digit, exact: true }).click();
     await expect(page).toHaveURL(/\/pos$/);
-    await page.getByRole("textbox", { name: "Search products or type a barcode" }).fill(name);
+    await page.getByRole("textbox", { name: "Search by product name or code" }).fill(name);
     await page.getByRole("button", { name: "Find", exact: true }).click();
     await page.getByRole("button", { name: "Create Quote", exact: true }).click();
     let document = page.getByRole("dialog", { name: "Digital quotation", exact: true });

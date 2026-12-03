@@ -28,7 +28,7 @@ export function DocumentTemplate({ document }: { document: DigitalDocument }) {
         {item.image_url ? <img src={item.image_url} referrerPolicy="no-referrer" alt={item.name} width={80} height={80} loading="lazy" className="size-14 rounded-xl border border-border bg-well object-cover sm:size-20" />
           : <div aria-hidden="true" className="grid size-14 place-items-center rounded-xl border border-border bg-well sm:size-20"><span className="size-7 rounded-full border border-border" style={{ backgroundColor: item.color_hex ?? undefined }} /></div>}
         <div className="min-w-0"><h3 className="break-words font-semibold sm:text-lg">{item.name}</h3>
-          {item.color_name ? <p className="mt-2 flex items-center gap-2 text-sm text-muted"><span aria-hidden="true" className="size-3 shrink-0 rounded-full border border-border" style={{ backgroundColor: item.color_hex ?? undefined }} />{item.color_name}</p> : null}
+          {item.color_name ? <p className="mt-2 flex items-center gap-2 text-sm text-muted"><span aria-hidden="true" className="size-3 shrink-0 rounded-full border border-border" style={{ backgroundColor: item.color_hex ?? undefined }} />{item.color_name}{item.size_label ? ` · ${item.size_system} ${item.size_label}` : ""}</p> : null}
           <p className="mt-2 text-sm text-muted">{item.quantity} × {formatKes(item.unit_price)}</p>
         </div><p className="col-start-2 font-semibold tabular-nums sm:col-start-auto sm:text-right">{formatKes(item.line_total)}</p>
       </div>)}</div>

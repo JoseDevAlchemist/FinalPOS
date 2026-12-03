@@ -29,7 +29,7 @@ export default async function ProductsPage({
             Products
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-            Edit prices, barcodes, images and website visibility. Stock changes
+            Edit prices, product codes, images and website visibility. Stock changes
             go through the audited restock dialog.
           </p>
         </div>
@@ -62,7 +62,7 @@ export default async function ProductsPage({
             id="product-search"
             name="q"
             defaultValue={query}
-            placeholder="Search by name or barcode"
+            placeholder="Search by name or product code"
             className="h-10 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           />
         </div>
@@ -81,7 +81,7 @@ export default async function ProductsPage({
           </h2>
           <p className="mt-2 text-sm text-muted">
             {query
-              ? "Try a different name or barcode."
+              ? "Try a different name or product code."
               : "Create a product to start building the catalogue."}
           </p>
         </div>
@@ -124,7 +124,7 @@ export default async function ProductsPage({
                           {product.barcode}
                         </span>
                       ) : (
-                        <span>No barcode</span>
+                        <span>No product code</span>
                       )}
                     </div>
                     <div className="mt-2 flex items-center gap-1.5">
@@ -181,12 +181,8 @@ export default async function ProductsPage({
                     <QuickRestock
                       productId={product.id}
                       productName={product.name}
-                      colors={product.colors.map((color) => ({
-                        id: color.id,
-                        name: color.name,
-                        hex: color.hex,
-                        stockQuantity: color.stockQuantity,
-                      }))}
+                      colors={product.colors}
+                      stockTrackingMode={product.stockTrackingMode}
                     />
 
                     {product.barcode ? (

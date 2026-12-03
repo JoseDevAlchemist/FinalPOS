@@ -23,9 +23,11 @@ import { useCustomerDisplay } from "@/hooks/use-customer-display";
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner";
 import { formatKes, priceAfterDiscount } from "@/lib/currency";
 import { createSaleAction } from "@/lib/sales/actions";
-import { buildCartItems, selectedProductColor, type CartLine } from "@/lib/sales/cart";
+import { availableVariantStock, buildCartItems, cartLineKey, selectedProductColor, type CartLine } from "@/lib/sales/cart";
 import {
   colorPrimaryImage,
+  categoryLabel,
+  PRODUCT_CATEGORIES,
   type CatalogueProduct,
 } from "@/lib/products/types";
 import type { SaleRecord } from "@/lib/validation/sales";
@@ -34,6 +36,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [selectedColors, setSelectedColors] = useState<Record<string, string>>({});
+  const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>({});
   const [category, setCategory] = useState("all");
   const attempt = useRef<{ uuid: string; payload: string } | null>(null);
   const busy = useRef(false);
@@ -89,42 +92,53 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
   function addToCart(product: CatalogueProduct, quantity = 1) {
     if (paymentLocked) { toast.error("Payment unresolved", "Reopen checkout to resolve the existing payment before changing this cart."); return; }
     const color = selectedProductColor(product, selectedColors[product.id]);
-    if (!color || color.stockQuantity <= 0) {
-      toast.error("Out of stock", "Select a colour with available stock.");
+    if (!color) return;
+    const sizeId = product.stockTrackingMode === "size" ? selectedSizes[color.id] : undefined;
+    if (product.stockTrackingMode === "size" && !sizeId) {
+      toast.error("Choose a size", `Select a size for ${product.name}.`);
       return;
     }
-    const existing = cart.find((line) => line.productId === product.id && line.colorId === color.id);
-    if ((existing?.quantity ?? 0) + quantity > color.stockQuantity) {
-      toast.error("Not enough stock", `${product.name} (${color.name}) has ${color.stockQuantity} available.`);
+    const stock = availableVariantStock(product, color, sizeId);
+    if (stock <= 0) {
+      toast.error("Out of stock", "Select a variant with available stock.");
+      return;
+    }
+    const newLine = { productId: product.id, colorId: color.id, sizeId, quantity };
+    const key = cartLineKey(newLine);
+    const existing = cart.find((line) => cartLineKey(line) === key);
+    if ((existing?.quantity ?? 0) + quantity > stock) {
+      toast.error("Not enough stock", `${product.name} (${color.name}) has ${stock} available.`);
       return;
     }
     setCart((current) => {
-      const line = current.find((entry) => entry.productId === product.id && entry.colorId === color.id);
-      if (!line) return [...current, { productId: product.id, colorId: color.id, quantity }];
+      const line = current.find((entry) => cartLineKey(entry) === key);
+      if (!line) return [...current, newLine];
       return current.map((entry) =>
-        entry.productId === product.id && entry.colorId === color.id
-          ? { ...entry, quantity: Math.min(color.stockQuantity, entry.quantity + quantity) }
+        cartLineKey(entry) === key
+          ? { ...entry, quantity: Math.min(stock, entry.quantity + quantity) }
           : entry,
       );
     });
     toast.success("Added to cart", `${product.name} · ${color.name}`);
   }
 
-  function setQuantity(productId: string, colorId: string, quantity: number) {
+  function setQuantity(line: CartLine, quantity: number) {
+    const key = cartLineKey(line);
     if (paymentLocked) return;
-    const product = byId.get(productId);
-    const color = product?.colors.find((entry) => entry.id === colorId);
-    if (!product || !color) return;
     if (quantity <= 0) {
-      setCart((current) => current.filter((line) => line.productId !== productId || line.colorId !== colorId));
+      setCart((current) => current.filter((entry) => cartLineKey(entry) !== key));
       return;
     }
-    if (quantity > color.stockQuantity) {
-      toast.error("Not enough stock", `${product.name} (${color.name}) has ${color.stockQuantity} available.`);
+    const product = byId.get(line.productId);
+    const color = product?.colors.find((entry) => entry.id === line.colorId);
+    if (!product || !color) return;
+    const stock = availableVariantStock(product, color, line.sizeId);
+    if (quantity > stock) {
+      toast.error("Not enough stock", `${product.name} (${color.name}) has ${stock} available.`);
       return;
     }
     setCart((current) => current.map((line) =>
-      line.productId === productId && line.colorId === colorId ? { ...line, quantity } : line,
+      cartLineKey(line) === key ? { ...line, quantity } : line,
     ));
   }
 
@@ -132,6 +146,12 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
     const product = products.find((entry) => entry.barcode === code);
     if (!product) {
       toast.error("Barcode not found", `No loaded product uses ${code}.`);
+      return;
+    }
+    if (product.stockTrackingMode === "size") {
+      setCategory("all");
+      setSearch(code);
+      toast.success("Product found", "Select the colour and size to add it.");
       return;
     }
     addToCart(product);
@@ -145,13 +165,11 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
     const term = search.trim();
     if (!term) return;
 
-    const exact = products.find(
-      (product) =>
-        product.barcode?.toLocaleLowerCase() === term.toLocaleLowerCase() ||
-        product.name.toLocaleLowerCase() === term.toLocaleLowerCase(),
-    );
+    const exact = products.find((product) => product.barcode === term)
+      ?? products.find((product) => product.name.toLocaleLowerCase() === term.toLocaleLowerCase());
 
     if (exact) {
+      if (exact.stockTrackingMode === "size") { setCategory("all"); return; }
       addToCart(exact);
       setSearch("");
       return;
@@ -230,8 +248,8 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 form="pos-search-form"
-                placeholder="Search products or type a barcode"
-                aria-label="Search products or type a barcode"
+                placeholder="Search by product name or code"
+                aria-label="Search by product name or code"
                 className="h-11 w-full rounded-lg border border-border bg-background pr-3 pl-9 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               />
             </div>
@@ -255,7 +273,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
         </div>
 
         <div className="flex gap-2" aria-label="Product categories">
-          {[["all", "All products"], ["bag", "Bags"], ["shoe", "Shoes"]].map(([value, label]) => (
+          {[["all", "All products"], ...PRODUCT_CATEGORIES.map((entry) => [entry, categoryLabel(entry)])].map(([value, label]) => (
             <button key={value} type="button" aria-pressed={category === value}
               onClick={() => setCategory(value)}
               className="rounded-full border border-border bg-card px-4 py-2 text-sm text-foreground aria-pressed:bg-primary aria-pressed:text-cream focus-visible:outline-2 focus-visible:outline-accent">
@@ -277,7 +295,9 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {filtered.map((product) => {
               const selectedColor = selectedProductColor(product, selectedColors[product.id]);
-              const stock = selectedColor?.stockQuantity ?? 0;
+              const sized = product.stockTrackingMode === "size";
+              const sizeId = sized && selectedColor ? selectedSizes[selectedColor.id] : undefined;
+              const stock = selectedColor ? availableVariantStock(product, selectedColor, sizeId) : 0;
               const image = colorPrimaryImage(selectedColor);
               const price = priceAfterDiscount(product.basePrice, product.discountPercent);
 
@@ -335,10 +355,23 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
                     <span
                       className={`ml-auto text-xs font-semibold ${stock > 0 ? "text-muted" : "text-danger"}`}
                     >
-                      {selectedColor ? `${selectedColor.name} · ${stock > 0 ? `${stock} in stock` : "Out of stock"}` : "No colours available"}
+                      {selectedColor ? `${selectedColor.name} · ${sized && !sizeId ? "Choose a size" : stock > 0 ? `${stock} in stock` : "Out of stock"}` : "No colours available"}
                     </span>
                   </div>
 
+                  {sized && selectedColor ? (
+                    <select aria-label={`${product.name} size`} value={sizeId ?? ""}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setSelectedSizes((current) => ({ ...current, [selectedColor.id]: value }));
+                      }}
+                      className="h-10 rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent">
+                      <option value="">Choose a size</option>
+                      {selectedColor.sizes.filter((size) => !size.archived).map((size) => (
+                        <option key={size.id} value={size.id}>{size.system} {size.label} · {size.stockQuantity} in stock</option>
+                      ))}
+                    </select>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => addToCart(product)}
@@ -374,19 +407,21 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
               const product = byId.get(line.productId);
               if (!product) return null;
               const color = product.colors.find((entry) => entry.id === line.colorId);
+              const size = color?.sizes.find((entry) => entry.id === line.sizeId);
+              const variant = [color?.name ?? "Colour unavailable", size && `${size.system} ${size.label}`].filter(Boolean).join(" · ");
               const price = priceAfterDiscount(product.basePrice, product.discountPercent);
 
               return (
-                <li key={`${line.productId}:${line.colorId}`} className="rounded-xl border border-border bg-background p-3">
+                <li key={cartLineKey(line)} className="rounded-xl border border-border bg-background p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-foreground">{product.name}</p>
-                      <p className="mt-0.5 text-xs text-muted">{color?.name ?? "Colour unavailable"} · {formatKes(price)} each</p>
+                      <p className="mt-0.5 text-xs text-muted">{variant} · {formatKes(price)} each</p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setQuantity(product.id, line.colorId, 0)}
-                      aria-label={`Remove ${product.name} — ${color?.name ?? "unavailable colour"}`}
+                      onClick={() => setQuantity(line, 0)}
+                      aria-label={`Remove ${product.name} — ${variant}`}
                       className="rounded-md p-1 text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <Trash2 aria-hidden="true" className="size-4" />
@@ -397,8 +432,8 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
                     <div className="inline-flex items-center rounded-lg border border-border bg-card">
                       <button
                         type="button"
-                        onClick={() => setQuantity(product.id, line.colorId, line.quantity - 1)}
-                        aria-label={`Decrease ${product.name} — ${color?.name ?? "unavailable colour"}`}
+                        onClick={() => setQuantity(line, line.quantity - 1)}
+                        aria-label={`Decrease ${product.name} — ${variant}`}
                         className="grid size-8 place-items-center text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       >
                         <Minus aria-hidden="true" className="size-4" />
@@ -408,8 +443,8 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
                       </span>
                       <button
                         type="button"
-                        onClick={() => setQuantity(product.id, line.colorId, line.quantity + 1)}
-                        aria-label={`Increase ${product.name} — ${color?.name ?? "unavailable colour"}`}
+                        onClick={() => setQuantity(line, line.quantity + 1)}
+                        aria-label={`Increase ${product.name} — ${variant}`}
                         className="grid size-8 place-items-center text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       >
                         <Plus aria-hidden="true" className="size-4" />
@@ -454,7 +489,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
         onPaymentLockChange={setPaymentLocked} onComplete={finishMpesa} />
 
       {returnOpen ? <ReturnDialog onClose={() => setReturnOpen(false)} /> : null}
-      {quoteOpen ? <DocumentDialog kind="quotation" items={cart.map((line) => ({ product_id: line.productId, color_id: line.colorId, quantity: line.quantity }))} onClose={() => setQuoteOpen(false)} /> : null}
+      {quoteOpen ? <DocumentDialog kind="quotation" items={cart.map((line) => ({ product_id: line.productId, color_id: line.colorId, size_id: line.sizeId, quantity: line.quantity }))} onClose={() => setQuoteOpen(false)} /> : null}
       {receipt ? <ReceiptModal sale={receipt} onClose={() => setReceipt(null)} /> : null}
     </div>
   );

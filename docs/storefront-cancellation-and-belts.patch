@@ -1,0 +1,143 @@
+diff --git a/docs/catalogue-import/RELEASE_VERIFICATION.md b/docs/catalogue-import/RELEASE_VERIFICATION.md
+--- a/docs/catalogue-import/RELEASE_VERIFICATION.md
++++ b/docs/catalogue-import/RELEASE_VERIFICATION.md
+@@ -4,15 +4,16 @@
+ 
+ | Gate | Result |
+ | --- | --- |
+-| Schema and dependency order | PASS locally. Website baseline, POS migrations through 20261118130000, and website edit, checkout and import SQL loaded together. POS alone defines the size table and tracking mode. The two deployed targets remain unverified. |
++| Schema and dependency order | PASS locally. Website baseline, POS migrations through 20261118130000, and website edit, checkout, cancellation and import SQL loaded together. POS alone defines the size table and tracking mode. The two deployed targets remain unverified. |
+ | Bags, sized shoes, checkout, stock and history | PASS in fixtures. Colour and size stock, archive checks, cash sale, website purchase and replay, rollback and historical UUIDs passed. POS took the last unit and website checkout refused it sequentially. |
+ | Belts | PASS in the shared SQL fixture. Verified the current POS catalogue changes against a nested belt category, including creation, edit, exact barcode lookup with the server role, cash sale, return and adjustment. The website gate was removed. Belts remain colour-tracked. |
+-| Cancellation | PASS for sequential fixtures. The cancellation RPC locks the order, restores committed movements in the shared ledger and records one status-history row. Repeated cancellation, archived-size restoration, a late payment confirmation and an order without reservation evidence were covered. The two-session cancellation test is blocked by the local socket restriction. |
++| Cancellation | PASS for sequential fixtures. The cancellation RPC locks the order, restores committed movements in the shared ledger and records one status-history row. The fixture covered repeated cancellation, archived-size restoration, late payment and preserved payment references, a paid belt cancellation, full and partial prior releases, and an order without reservation evidence. The two-session cancellation test is blocked by the local socket restriction. |
++| POS PostgreSQL regressions | PASS. 382 pgTAP assertions across 11 relevant suites on a disposable database. The separate SKU grant suite was outside this change. |
+ | POS returns, adjustments and payment | PASS for exercised business logic and mocked provider tests. Session-RLS assertions remain unverified in a server-mode database. The POS settings fixture assumes the POS-only settings layout and needs a shared-schema counterpart. |
+ | Barcode, Storage and authorization | PARTIAL. Anonymous barcode selection was denied and website projections exclude it. Image helpers, mocked WebP uploads and SQL associations passed. Live Storage was blocked. Checked-in bucket write policies allow all authenticated users, so owner-only authorization needs verification or correction. |
+ | Multi-session and browser | BLOCKED. PostgreSQL and loopback binds were denied. POS discovered 13 Playwright cases. The image smoke failed before interacting with the app because Chromium could not open a socket. The website has component fixtures, with no checked-in browser suite. |
+-| TypeScript, ESLint, unit tests | PASS in both repositories. Website lint had 12 warnings and POS had none. The two POS server-only provider suites passed when rerun with the react-server condition. |
+-| Production builds | INCOMPLETE. Native builds rejected the disposable copies’ dependency symlink. The first Webpack attempts hit disk quota. On retry, POS compiled, but the final completion status for either build could not be collected before the temporary runtime was replaced. |
++| TypeScript, ESLint, unit tests | PASS. Both TypeScript checks passed. Website lint reported 12 warnings and zero errors, and POS lint was clean. All eight POS Node files, three website Node files, and eight website workbook/compiler tests passed. |
++| Production builds | BLOCKED. Both normal builds stopped fetching Cormorant Garamond and Manrope from Google Fonts. |
+ 
+ ## Import approval
+ 
+@@ -59,4 +60,4 @@
+ 
+ ### Cancellation boundaries
+ 
+-Owners can cancel before dispatch. Workers can cancel pending-payment or paid orders. Payment history stays intact, and late provider confirmations do not reopen fulfilment or re-reserve stock. Refunds are handled separately. Orders without a committed website reservation movement receive no automatic restock, including historical orders whose deduction cannot be proven. Review cancellations recorded before this change separately. The shared schema blocks a shoe’s conversion to size tracking while its colour-only website reservation is open. If a historical conversion already obscured the original variant, cancellation fails atomically for manual reconciliation.
++Owners can cancel before dispatch. Workers can cancel pending-payment or paid orders. Payment history stays intact, and late provider confirmations do not reopen fulfilment or re-reserve stock. Refunds are handled separately. Cancellation nets the original deductions against prior releases by product, colour and size ID. Orders without a committed website reservation movement receive no automatic restock, including historical orders whose deduction cannot be proven. Review cancellations recorded before this change separately. The shared schema blocks a shoe’s conversion to size tracking while its colour-only website reservation is open. If a historical conversion already obscured the original variant, cancellation fails atomically for manual reconciliation.
+diff --git a/docs/sql/catalogue-sized-stock.review.sql b/docs/sql/catalogue-sized-stock.review.sql
+--- a/docs/sql/catalogue-sized-stock.review.sql
++++ b/docs/sql/catalogue-sized-stock.review.sql
+@@ -1,9 +1,7 @@
+ -- Requires the canonical POS migration supabase/migrations/20261118130000_pos_size_inventory.sql.
+--- The website owns its order fields and existing belt catalogue support.
++-- The website owns its order fields; the POS catalogue migration owns the shared categories.
+ begin;
+ 
+-alter table public.products drop constraint products_category_check;
+-alter table public.products add constraint products_category_check check (category in ('bag','shoe','belt'));
+ alter table public.products drop constraint if exists products_belt_pos_rollout_check;
+ 
+ alter table public.order_items add column color_id uuid references public.product_colors(id);
+diff --git a/docs/sql/website-cancel-order.review.sql b/docs/sql/website-cancel-order.review.sql
+--- a/docs/sql/website-cancel-order.review.sql
++++ b/docs/sql/website-cancel-order.review.sql
+@@ -1,5 +1,9 @@
+ -- Install after catalogue-sized-stock.review.sql and the canonical POS size migration.
+ begin;
++
++create index website_stock_reservation_reference
++  on public.stock_movements(reference_uuid)
++  where reason in ('website_order','website_order_cancelled');
+ 
+ -- Provider confirmations can still record money received after cancellation.
+ -- The fulfilment status stays terminal even if a writer read an older status.
+@@ -44,10 +48,7 @@
+ 
+   -- Only committed website deductions are evidence that stock was reserved.
+   -- The order lock serializes cancellations and the entire release is atomic.
+-  if saved.website_request_id is not null and not exists (
+-    select 1 from public.stock_movements m
+-    where m.reference_uuid = saved.website_request_id and m.reason = 'website_order_cancelled'
+-  ) then
++  if saved.website_request_id is not null then
+     perform p.id from public.products p where p.id in (
+       select m.product_id from public.stock_movements m
+       where m.reference_uuid = saved.website_request_id and m.reason = 'website_order' and m.delta < 0
+@@ -58,10 +59,17 @@
+     ) order by c.id for update;
+ 
+     for movement in
+-      select m.product_id, m.color_id, m.size_id, m.size_system, m.size_label, -m.delta as quantity
++      select m.product_id, m.color_id, m.size_id,
++        min(m.size_system) filter (where m.reason = 'website_order') as size_system,
++        min(m.size_label) filter (where m.reason = 'website_order') as size_label,
++        (-sum(m.delta))::integer as quantity
+       from public.stock_movements m
+-      where m.reference_uuid = saved.website_request_id and m.reason = 'website_order' and m.delta < 0
+-      order by m.product_id, m.color_id, m.size_id, m.id
++      where m.reference_uuid = saved.website_request_id
++        and ((m.reason = 'website_order' and m.delta < 0)
++          or (m.reason = 'website_order_cancelled' and m.delta > 0))
++      group by m.product_id, m.color_id, m.size_id
++      having sum(m.delta) < 0
++      order by m.product_id, m.color_id, m.size_id
+     loop
+       balance := public.pos_change_variant_stock(
+         movement.product_id, movement.color_id, movement.size_id, movement.quantity, true
+@@ -93,8 +101,11 @@
+   if old.stock_tracking_mode = 'color' and new.stock_tracking_mode = 'size' and exists (
+     select 1 from public.stock_movements m
+     join public.orders o on o.website_request_id = m.reference_uuid
+-    where m.product_id = old.id and m.size_id is null and m.reason = 'website_order' and m.delta < 0
++    where m.product_id = old.id and m.size_id is null
++      and ((m.reason = 'website_order' and m.delta < 0)
++        or (m.reason = 'website_order_cancelled' and m.delta > 0))
+       and o.status in ('pending_payment', 'paid', 'preparing', 'ready_for_delivery')
++    group by o.id, m.color_id having sum(m.delta) < 0
+   ) then
+     raise exception 'website_open_colour_reservation' using errcode = '23514';
+   end if;
+diff --git a/tests/catalogue-bulk-import.test.py b/tests/catalogue-bulk-import.test.py
+--- a/tests/catalogue-bulk-import.test.py
++++ b/tests/catalogue-bulk-import.test.py
+@@ -345,6 +345,36 @@
+             assert sql(f"select count(*) from stock_movements where reason='website_order_cancelled';") == "2"
+             assert sql(f"select payment_status,payment_reference from orders where id='{no_reservation}';") == "paid|LEGACY"
+ 
++            belt_order = sql("select id from orders where order_number='PED-2026-0009';")
++            sql(f"update orders set status='paid',payment_status='paid' where id='{belt_order}';")
++            assert sql(f"select website_cancel_order('{belt_order}','owner@fixture.local','owner','Paid cancellation');") == "t"
++            assert sql(f"select status,payment_status from orders where id='{belt_order}';") == "cancelled|paid"
++            assert sql(f"select stock_quantity from product_colors where id='{belt_colour}';") == "6"
++
++            released_request = "10000000-0000-4000-8000-000000000102"
++            released_order = sql(checkout([belt_line], released_request,
++                                          {**order, "subtotal": 91, "order_number": "ALREADY-RELEASED"})).split("|")[0]
++            sql(f"insert into stock_movements(product_id,color_id,delta,quantity_after,reason,reference_uuid) "
++                f"values ('{belt_id}','{belt_colour}',1,pos_change_variant_stock('{belt_id}','{belt_colour}',null,1,true),"
++                f"'website_order_cancelled','{released_request}');")
++            assert sql(f"select website_cancel_order('{released_order}','owner@fixture.local','owner','Already released');") == "t"
++            assert sql(f"select count(*) from stock_movements where reference_uuid='{released_request}' and delta>0;") == "1"
++            partial_request = "10000000-0000-4000-8000-000000000104"
++            partial_order = sql(checkout([{**belt_line, "quantity": 2}], partial_request,
++                                         {**order, "subtotal": 182, "order_number": "PARTIAL-RELEASE"})).split("|")[0]
++            sql(f"insert into stock_movements(product_id,color_id,delta,quantity_after,reason,reference_uuid) "
++                f"values ('{belt_id}','{belt_colour}',1,pos_change_variant_stock('{belt_id}','{belt_colour}',null,1,true),"
++                f"'website_order_cancelled','{partial_request}');")
++            assert sql(f"select website_cancel_order('{partial_order}','owner@fixture.local','owner','Partial release');") == "t"
++            assert sql(f"select sum(delta) from stock_movements where reference_uuid='{partial_request}';") == "0"
++            no_deduction = sql("insert into orders(order_number,customer_name,customer_phone,delivery_method,delivery_fee,"
++                               "subtotal,discount_total,total,status,payment_status,website_request_id) "
++                               "values('NO-DEDUCTION','Fixture','000','pickup',0,91,0,91,'pending_payment','pending',"
++                               "'10000000-0000-4000-8000-000000000103') returning id;")
++            assert sql(f"select website_cancel_order('{no_deduction}','owner@fixture.local','owner','No reservation');") == "t"
++            assert sql(f"select stock_quantity from product_colors where id='{belt_colour}';") == "6"
++            assert sql("select count(*) from stock_movements where reference_uuid='10000000-0000-4000-8000-000000000103';") == "0"
++
+             legacy_product = "10000000-0000-4000-8000-000000000014"
+             legacy_colour = "10000000-0000-4000-8000-000000000015"
+             legacy_request = "10000000-0000-4000-8000-000000000016"

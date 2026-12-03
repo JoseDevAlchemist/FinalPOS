@@ -1,0 +1,1010 @@
+diff --git a/app/(shop)/order/[orderId]/page.tsx b/app/(shop)/order/[orderId]/page.tsx
+--- a/app/(shop)/order/[orderId]/page.tsx
++++ b/app/(shop)/order/[orderId]/page.tsx
+@@ -102,7 +102,7 @@
+                         }}
+                         aria-hidden="true"
+                       />
+-                      <span className="text-muted">{[item.color_name, item.size_label].filter(Boolean).join(" · ")}</span>
++                      <span className="text-muted">{[item.color_name, [item.size_system, item.size_label].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}</span>
+                     </div>
+                   </td>
+                   <td className="py-3 text-right tabular-nums text-foreground">{item.quantity}</td>
+@@ -142,7 +142,7 @@
+                     }}
+                     aria-hidden="true"
+                   />
+-                  <span>{[item.color_name, item.size_label].filter(Boolean).join(" · ")}</span>
++                  <span>{[item.color_name, [item.size_system, item.size_label].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}</span>
+                   <span>×</span>
+                   <span className="tabular-nums">{item.quantity}</span>
+                 </div>
+diff --git a/components/admin/ProductForm.tsx b/components/admin/ProductForm.tsx
+--- a/components/admin/ProductForm.tsx
++++ b/components/admin/ProductForm.tsx
+@@ -135,7 +135,6 @@
+      is the flag that stops the auto-fill from stomping on a real edit. */
+   const [slugTouched, setSlugTouched] = useState(mode === "edit");
+   const [description, setDescription] = useState(initialData?.description ?? "");
+-  const stockBySize = initialData?.stockBySize ?? false;
+   const [category, setCategory] = useState<Product["category"]>(initialData?.category ?? "bag");
+   const [categoryId, setCategoryId] = useState<string | null>(
+     initialData?.categoryId ?? null,
+@@ -145,7 +144,7 @@
+   );
+   const [barcode, setBarcode] = useState(initialData?.barcode ?? "");
+   const [publishToPos, setPublishToPos] = useState(initialData?.publishToPos ?? true);
+-  const pendingPosSupport = stockBySize || category === "belt";
++  const pendingPosSupport = category === "belt";
+   const [basePriceUsd, setBasePriceUsd] = useState(
+     initialData?.basePriceUsd != null ? String(initialData.basePriceUsd) : "",
+   );
+diff --git a/components/product/ProductDetail.tsx b/components/product/ProductDetail.tsx
+--- a/components/product/ProductDetail.tsx
++++ b/components/product/ProductDetail.tsx
+@@ -120,7 +120,7 @@
+   }, [reduceMotion, snapshot]);
+ 
+   const size = color?.sizes?.find((entry) => entry.id === sizeId);
+-  const stock = product.stockBySize ? size?.stockQuantity ?? 0 : color?.stockQuantity ?? 0;
++  const stock = product.stockTrackingMode === "size" ? size?.stockQuantity ?? 0 : color?.stockQuantity ?? 0;
+   const maxQuantity = Math.min(
+     MAX_QUANTITY,
+     Math.max(1, stock),
+@@ -250,7 +250,7 @@
+               />
+             </section>
+ 
+-            {product.stockBySize && (
++            {product.stockTrackingMode === "size" && (
+               <label className="grid max-w-xs gap-2 text-sm font-medium">
+                 Shoe size
+                 <select
+@@ -280,7 +280,7 @@
+                 />
+               )}
+ 
+-              <AddToCartButton item={cartItem} needsSize={product.stockBySize && !size} />
++              <AddToCartButton item={cartItem} needsSize={product.stockTrackingMode === "size" && !size} />
+             </div>
+           </motion.div>
+         </div>
+diff --git a/docs/catalogue-import/README.md b/docs/catalogue-import/README.md
+--- a/docs/catalogue-import/README.md
++++ b/docs/catalogue-import/README.md
+@@ -36,7 +36,7 @@
+ 
+ - `products.id` is shared identity. `slug` is unique, `base_price` is an integer, and `description` defaults to an empty string. The legacy `category` check accepts `bag` or `shoe`. Merchandising uses `category_id` referencing `categories`. Migration 024 adds the partial unique barcode index and separate website and POS flags. The barcode index compares exact text, so the importer must surface case/spacing collisions in its comparison. [Initial schema](../../supabase/migrations/001_initial.sql), [categories reconciliation](../../supabase/migrations/021_categories_reconcile.sql), [shared flags](../../supabase/migrations/024_product_pos_and_currency.sql).
+ - `product_colors` stores a required hex, stable colour UUID and colour-level stock. Photos hang off colour UUIDs and the storefront renders placeholders without image rows. The website now reads size rows for size-tracked products and derives availability from their sum. [Colour stock](../../supabase/migrations/022_color_stock.sql), [domain types](../../lib/types.ts), [generated types](../../lib/supabase/types.ts), [image fallback](../../components/product/ProductImage.tsx).
+-- Storefront migration 022 drops product-level stock. POS migration `20261116100000_pos_sale_rpc.sql` adds it again and attaches `pos_project_product_stock` to colour inserts, deletes and stock/product changes. It projects deltas to the product aggregate. POS publishing migration `20261117120000_pos_product_publishing.sql` installs `pos_stock_adjustment_audit` on stock adjustment records. POS sale, payment snapshot, return and adjustment paths currently identify stock by colour, with movement and sale history in the POS schema. Inspect their deployed definitions and actual migration order in staging before writing. [Shared contract](../POS_CATALOGUE_COMPATIBILITY.md), [staging audit SQL](../sql/catalogue-import-staging-audit.sql).
++- Storefront migration 022 drops product-level stock. POS migration `20261116100000_pos_sale_rpc.sql` adds it again and attaches `pos_project_product_stock` to colour inserts, deletes and stock/product changes. It projects deltas to the product aggregate. POS publishing migration `20261117120000_pos_product_publishing.sql` installs `pos_stock_adjustment_audit` on stock adjustment records. POS sale, payment snapshot, return and adjustment paths identify sized stock by colour and size UUID, with movement and sale history in the POS schema. Inspect their deployed definitions and actual migration order in staging before writing. [Shared contract](../POS_CATALOGUE_COMPATIBILITY.md), [staging audit SQL](../sql/catalogue-import-staging-audit.sql).
+ - The replacement website checkout RPC validates publication, price and variant under locks, then saves the order and reserves stock in one transaction. A replay with the same request UUID returns the existing order. [Website checkout](../../lib/orders-api.ts).
+ 
+ The checked-in SQL and application types were inspected in both repositories. No verified staging database connection was available. Actual database constraints, triggers, grants, live migration ledger and existing product matches remain unverified. The included SQL is read-only and intended for a separately verified staging connection. Inspect the staging migration ledger as well when `supabase_migrations.schema_migrations` exists.
+@@ -44,11 +44,11 @@
+ ## Proposed migration order
+ 
+ 1. Verify the shared staging schema, migration ledger and roles using the [staging audit](../sql/catalogue-import-staging-audit.sql). Confirm publication columns, order zone and status fields, anonymous grants, the category constraint name, the POS colour-to-product trigger, and case or spacing collisions in existing codes.
+-2. Review the [website edit RPC](../sql/website-edit-product.review.sql) if absent. It preserves colour IDs and retained image IDs. Stock stays outside the edit payload. An inactive draft can receive real uploads and keep its customer description empty during review.
+-3. Review the [shared size, belt and website checkout SQL](../sql/catalogue-sized-stock.review.sql). It adds the belt discriminator, size inventory, public publication policies and order snapshots. Existing records retain colour-level stock. The size trigger projects a sized shoe’s balance to its colour and the installed POS trigger consumes the colour delta once. Inventory writers lock product, colour and then size. Never initialize the same size inventory through the product or colour aggregate.
++2. Review the [website edit RPC](../sql/website-edit-product.review.sql). Install it after the canonical size migration. It preserves colour IDs and retained image IDs. Stock stays outside the edit payload. An inactive draft can receive real uploads and keep its customer description empty during review.
++3. Use supabase/migrations/20261118130000_pos_size_inventory.sql from the POS repository. It owns the stock_tracking_mode field, size table, stock projection, archive rules and private stock writer. Then use the [website checkout SQL](../sql/catalogue-sized-stock.review.sql) for order history and website-only belt support.
+ 4. Review the [import ledger and transaction SQL](../sql/catalogue-excel-import.review.sql). Resolve normalized code collisions before adding the unique index. Match the approved manifest against staging, then generate the SQL artifact for a separately authorized import session.
+ 5. Roll out the website against the new shared schema and refreshed PostgREST cache. The checkout RPC and public projection must exist before the website switches over. Verify publication, anonymous grants, cart price rounding, delivery totals and payment initiation on staging.
+-6. Update POS 2.0 before releasing the two POS publication checks. Its catalogue save RPC currently validates bag/shoe and derives the discriminator from the category tree. Add belt support. For sized shoes, pass the stable size UUID through till lines, cash/card/M-Pesa snapshots and their finalizers, returns, stock movements and adjustments. Add nullable composite colour/size references and size-label snapshots to history. Restore the original size on a sized return and keep historical colour-only lines readable. Replace legacy stock writes with size-aware updates under the shared lock order. The guards keep belts and sized shoes out of legacy POS publication. This repository contains the website implementation and the shared SQL proposal.
++6. Verify the current POS and website clients together before enabling sized publication. Sized shoes have independent POS and website publication flags. Keep the private SKU grant migration in its own release.
+ 
+ ## Import workflow
+ 
+@@ -79,12 +79,12 @@
+ | link | Check the product UUID, matching catalogue fields and the full variant identities and balances. Record source provenance and fill an empty code if approved. |
+ | reconcile | Verify each expected balance under locks, then replace balances with approved cutoff quantities in the same transaction. Keep catalogue UUIDs and history. Record the approved before and after values in the import ledger. |
+ 
+-The transaction serializes source claims. Replaying the same payload returns the prior outcome without resetting stock after sales or manual adjustments. A changed payload for claimed workbook rows aborts. A new workbook digest still requires collision checks and reviewed matching. Existing variant mismatches abort the plan, and existing colour-level shoes require an explicit conversion before sized reconciliation. Count reconciliation requires a verified cutoff that accounts for intervening sales, returns and adjustments.
++The transaction serializes source claims. Replaying the same payload returns the prior outcome without resetting stock after sales or manual adjustments. A changed payload for claimed workbook rows aborts. A new workbook digest still requires collision checks and reviewed matching. Existing variant mismatches or archived sizes on a matched product abort the plan. Colour-level shoes require explicit conversion before sized reconciliation. Each delta references the same application UUID as its source observations. Count reconciliation requires a verified cutoff that accounts for intervening sales, returns and adjustments.
+ 
+ ## Verification
+ 
+ - Eight isolated workbook/compiler tests and the Node catalogue, cart and image tests passed. The source workbook preview reproduced exactly.
+-- PostgreSQL 17 fixtures verified bag, shoe and belt creation, existing links, reconciliation, stale-balance rejection, replay after checkout or later stock adjustment, stock projection, atomic checkout rollback and last-unit refusal. The website edit fixture exercised preservation of colour IDs, photos, stock and POS history references. The PostgreSQL run used a standalone backend because the sandbox blocks listening sockets. Exact public query predicates and anonymous SKU denial were tested. Server-mode RLS row visibility and simultaneous checkout/edit races remain staging checks.
++- PostgreSQL 17 fixtures verified bag, shoe and belt creation, existing links, reconciliation, stale-balance rejection, replay after checkout or later stock adjustment, stock projection, atomic checkout rollback and last-unit refusal. The website edit fixture exercised preservation of colour IDs, photos, stock and POS history references. The PostgreSQL run used a standalone backend because the sandbox blocks listening sockets. The public query projection omits internal codes. Database SKU grants are reviewed in their separate release. Server-mode RLS row visibility and simultaneous checkout/edit races remain staging checks.
+ - TypeScript passed and lint reported zero errors and 12 existing warnings. An isolated Webpack production build passed with fixture fonts, an isolated Supabase configuration and Next’s TypeScript compiler API. The normal build and a separate seeded prerender attempt did not complete in the sandbox.
+ - No production or staging Supabase was contacted. No live import, migration, deployment or push was performed.
+ 
+diff --git a/docs/sql/catalogue-excel-import.review.sql b/docs/sql/catalogue-excel-import.review.sql
+--- a/docs/sql/catalogue-excel-import.review.sql
++++ b/docs/sql/catalogue-excel-import.review.sql
+@@ -1,4 +1,4 @@
+--- Proposed private importer. Requires catalogue-sized-stock.review.sql.
++-- Requires canonical POS size inventory and the website order schema.
+ begin;
+ 
+ create table public.excel_catalogue_imports (
+@@ -7,19 +7,57 @@
+   source_row integer not null check (source_row > 0),
+   product_id uuid not null references public.products(id),
+   approved_product jsonb not null,
++  application_id uuid not null,
+   applied_at timestamptz not null default now(),
+   primary key (workbook_sha256, sheet_name, source_row)
+ );
+ alter table public.excel_catalogue_imports enable row level security;
+ revoke all on public.excel_catalogue_imports from public, anon, authenticated;
+-grant select, insert on public.excel_catalogue_imports to service_role;
++revoke all on public.excel_catalogue_imports from service_role;
++grant select on public.excel_catalogue_imports to service_role;
+ 
+ -- Detect normalized collisions before installing this constraint in staging.
+ create unique index products_normalized_catalogue_code
+   on public.products (lower(btrim(barcode))) where barcode is not null;
+ 
++-- Called only by the importer with the parent product and colour locked.
++create function public.catalogue_import_set_stock(
++  p_product_id uuid, p_color_id uuid, p_size_id uuid, p_quantity integer, p_application_id uuid
++) returns void language plpgsql set search_path = '' as $$
++declare
++  v_size public.product_color_sizes%rowtype;
++  v_before integer;
++  v_after integer;
++  v_delta integer;
++begin
++  if p_quantity is null or p_quantity not between 0 and 100000 then
++    raise exception 'invalid_catalogue_quantity';
++  end if;
++  if p_size_id is null then
++    select c.stock_quantity into strict v_before from public.product_colors c
++      where c.id = p_color_id and c.product_id = p_product_id;
++  else
++    select * into strict v_size from public.product_color_sizes s
++      where s.id = p_size_id and s.color_id = p_color_id and not s.archived;
++    v_before := v_size.stock_quantity;
++  end if;
++  v_delta := p_quantity - v_before;
++  if v_delta = 0 then return; end if;
++  v_after := public.pos_change_variant_stock(p_product_id, p_color_id, p_size_id, v_delta, false);
++  if v_after is distinct from p_quantity then raise exception 'catalogue_stock_change_failed'; end if;
++  insert into public.stock_movements (
++    product_id, color_id, size_id, size_system, size_label, delta, quantity_after, reason, reference_uuid
++  ) values (
++    p_product_id, p_color_id, v_size.id, v_size.size_system, v_size.size_label,
++    v_delta, v_after, 'excel_catalogue_import', p_application_id
++  );
++end;
++$$;
++revoke all on function public.catalogue_import_set_stock(uuid,uuid,uuid,integer,uuid)
++  from public, anon, authenticated, service_role;
++
+ create function public.apply_excel_catalogue(p_plan jsonb) returns jsonb
+-language plpgsql security invoker set search_path = '' as $$
++language plpgsql security definer set search_path = '' as $$
+ declare
+   digest text := p_plan->>'workbook_sha256';
+   entry jsonb;
+@@ -30,6 +68,8 @@
+   matches integer;
+   retained integer;
+   colour_id uuid;
++  variant_id uuid;
++  application_id uuid;
+   sort integer;
+   quantity_field text;
+   reconciles boolean;
+@@ -76,6 +116,7 @@
+       raise exception 'catalogue_category_unavailable';
+     end if;
+ 
++    application_id := gen_random_uuid();
+     reconciles := entry->>'action' = 'reconcile';
+     quantity_field := case when reconciles then 'expected_quantity' else 'quantity' end;
+     if reconciles and ((entry->>'stock_cutoff')::timestamptz is null or
+@@ -92,37 +133,42 @@
+       end if;
+       insert into public.products (
+         name, slug, description, category, category_id, barcode, base_price,
+-        active, is_website_published, publish_to_pos, stock_by_size
++        active, is_website_published, publish_to_pos, stock_tracking_mode
+       ) values (
+         entry->>'name', entry->>'slug', entry->>'description', entry->>'category',
+         (entry->>'category_id')::uuid, entry->>'code', (entry->>'base_price')::integer,
+-        false, false, false, entry->>'category' = 'shoe'
++        false, false, false, case when entry->>'category' = 'shoe' then 'size' else 'color' end
+       ) returning * into target;
+ 
+       sort := 0;
+       for colour in select value from jsonb_array_elements(entry->'colours') loop
+         insert into public.product_colors (product_id, color_name, color_hex, sort_order, stock_quantity)
+         values (target.id, colour->>'name', colour->>'hex', sort,
+-          case when target.stock_by_size then 0 else (colour->>'quantity')::integer end)
++          0)
+         returning id into colour_id;
+-        if target.stock_by_size then
++        if target.stock_tracking_mode = 'size' then
+           for size in select value from jsonb_array_elements(colour->'sizes') loop
+-            insert into public.product_color_sizes (color_id, size_system, size_label, stock_quantity)
+-            values (colour_id, entry->>'size_system', size->>'label', (size->>'quantity')::integer);
++            insert into public.product_color_sizes (color_id, size_system, size_label)
++            values (colour_id, entry->>'size_system', size->>'label') returning id into variant_id;
++            perform public.catalogue_import_set_stock(target.id, colour_id, variant_id,
++              (size->>'quantity')::integer, application_id);
+           end loop;
+           if not exists (select 1 from public.product_colors c where c.id = colour_id
+                          and c.stock_quantity = (colour->>'quantity')::integer) then
+             raise exception 'catalogue_size_total_mismatch';
+           end if;
++        else
++          perform public.catalogue_import_set_stock(target.id, colour_id, null,
++            (colour->>'quantity')::integer, application_id);
+         end if;
+         sort := sort + 1;
+       end loop;
+       created_count := created_count + 1;
+     else
+       select * into target from public.products p where p.id = (entry->>'product_id')::uuid for update;
+-      if not found or (target.name, target.slug, target.category, target.category_id, target.base_price, target.stock_by_size)
++      if not found or (target.name, target.slug, target.category, target.category_id, target.base_price, target.stock_tracking_mode)
+          is distinct from (entry->>'name', entry->>'slug', entry->>'category',
+-           (entry->>'category_id')::uuid, (entry->>'base_price')::integer, entry->>'category' = 'shoe')
++           (entry->>'category_id')::uuid, (entry->>'base_price')::integer, case when entry->>'category' = 'shoe' then 'size' else 'color' end)
+          or (target.barcode is not null and lower(btrim(target.barcode)) <> lower(btrim(entry->>'code'))) then
+         raise exception 'catalogue_existing_product_mismatch';
+       end if;
+@@ -131,17 +177,17 @@
+         select c.id into colour_id from public.product_colors c where c.product_id = target.id
+           and c.color_name = colour->>'name' and c.stock_quantity = (colour->>quantity_field)::integer;
+         if not found then raise exception 'catalogue_existing_stock_mismatch'; end if;
+-        if target.stock_by_size and exists (
++        if target.stock_tracking_mode = 'size' and exists (
+           (select s.size_label, s.stock_quantity from public.product_color_sizes s
+-           where s.color_id = colour_id and s.size_system = entry->>'size_system'
++           where s.color_id = colour_id and not s.archived and s.size_system = entry->>'size_system'
+            except select v->>'label', (v->>quantity_field)::integer from jsonb_array_elements(colour->'sizes') v)
+           union all
+           (select v->>'label', (v->>quantity_field)::integer from jsonb_array_elements(colour->'sizes') v
+            except select s.size_label, s.stock_quantity from public.product_color_sizes s
+-           where s.color_id = colour_id and s.size_system = entry->>'size_system')
++           where s.color_id = colour_id and not s.archived and s.size_system = entry->>'size_system')
+         ) then raise exception 'catalogue_existing_stock_mismatch'; end if;
+-        if target.stock_by_size and exists (select 1 from public.product_color_sizes s
+-            where s.color_id = colour_id and s.size_system <> entry->>'size_system') then
++        if target.stock_tracking_mode = 'size' and exists (select 1 from public.product_color_sizes s
++            where s.color_id = colour_id and (s.archived or s.size_system <> entry->>'size_system')) then
+           raise exception 'catalogue_existing_stock_mismatch';
+         end if;
+       end loop;
+@@ -153,19 +199,21 @@
+         for colour in select value from jsonb_array_elements(entry->'colours') loop
+           select c.id into colour_id from public.product_colors c
+             where c.product_id = target.id and c.color_name = colour->>'name';
+-          if target.stock_by_size then
++          if target.stock_tracking_mode = 'size' then
+             for size in select value from jsonb_array_elements(colour->'sizes') loop
+-              update public.product_color_sizes s set stock_quantity = (size->>'quantity')::integer
+-              where s.color_id = colour_id and s.size_system = entry->>'size_system' and s.size_label = size->>'label'
+-                and s.stock_quantity is distinct from (size->>'quantity')::integer;
++              select s.id into strict variant_id from public.product_color_sizes s
++              where s.color_id = colour_id and not s.archived
++                and s.size_system = entry->>'size_system' and s.size_label = size->>'label';
++              perform public.catalogue_import_set_stock(target.id, colour_id, variant_id,
++                (size->>'quantity')::integer, application_id);
+             end loop;
+             if not exists (select 1 from public.product_colors c where c.id = colour_id
+                            and c.stock_quantity = (colour->>'quantity')::integer) then
+               raise exception 'catalogue_size_total_mismatch';
+             end if;
+           else
+-            update public.product_colors c set stock_quantity = (colour->>'quantity')::integer
+-              where c.id = colour_id and c.stock_quantity is distinct from (colour->>'quantity')::integer;
++            perform public.catalogue_import_set_stock(target.id, colour_id, null,
++              (colour->>'quantity')::integer, application_id);
+           end if;
+         end loop;
+         reconciled_count := reconciled_count + 1;
+@@ -180,8 +228,8 @@
+     end if;
+ 
+     for source in select value from jsonb_array_elements(entry->'source_rows') loop
+-      insert into public.excel_catalogue_imports (workbook_sha256, sheet_name, source_row, product_id, approved_product)
+-      values (digest, source->>'sheet', (source->>'row')::integer, target.id, entry);
++      insert into public.excel_catalogue_imports (workbook_sha256, sheet_name, source_row, product_id, approved_product, application_id)
++      values (digest, source->>'sheet', (source->>'row')::integer, target.id, entry, application_id);
+     end loop;
+   end loop;
+   return jsonb_build_object('created', created_count, 'linked', linked_count, 'reconciled', reconciled_count, 'replayed', replay_count);
+diff --git a/docs/sql/catalogue-sized-stock.review.sql b/docs/sql/catalogue-sized-stock.review.sql
+--- a/docs/sql/catalogue-sized-stock.review.sql
++++ b/docs/sql/catalogue-sized-stock.review.sql
+@@ -1,117 +1,21 @@
+--- Proposed shared migration. Apply only after reviewing the staging schema and POS rollout.
++-- Requires the canonical POS migration supabase/migrations/20261118130000_pos_size_inventory.sql.
++-- The website owns its order fields and existing belt catalogue support.
+ begin;
+ 
+ alter table public.products drop constraint products_category_check;
+ alter table public.products add constraint products_category_check check (category in ('bag','shoe','belt'));
+-alter table public.products add column stock_by_size boolean not null default false;
+-alter table public.products add constraint products_size_category_check check (not stock_by_size or category = 'shoe');
+--- Release with the POS sized checkout, payment finalizers, returns and inventory writers.
+-alter table public.products add constraint products_sized_pos_rollout_check
+-  check (not stock_by_size or not publish_to_pos);
+ alter table public.products add constraint products_belt_pos_rollout_check
+   check (category <> 'belt' or not publish_to_pos);
+ 
+-create table public.product_color_sizes (
+-  id uuid primary key default gen_random_uuid(),
+-  color_id uuid not null references public.product_colors(id) on delete restrict,
+-  size_system text not null check (size_system <> '' and size_system = btrim(size_system)),
+-  size_label text not null check (size_label <> '' and size_label = btrim(size_label)),
+-  stock_quantity integer not null check (stock_quantity >= 0),
+-  unique (color_id, size_system, size_label),
+-  unique (color_id, id)
+-);
+-alter table public.product_color_sizes enable row level security;
+-revoke all on public.product_color_sizes from public, anon, authenticated;
+-grant select on public.product_color_sizes to anon;
+-grant select, insert, update, delete on public.product_color_sizes to service_role;
+-create policy website_public_sizes on public.product_color_sizes for select to anon
+-using (exists (
+-  select 1 from public.product_colors c join public.products p on p.id = c.product_id
+-  where c.id = color_id and p.active and p.is_website_published and p.stock_by_size
+-));
+-
+--- Restrictive policies protect deployments that retain the broad legacy policies.
+-create policy website_published_products on public.products as restrictive for select to anon
+-using (active and is_website_published);
+-create policy website_published_colours on public.product_colors as restrictive for select to anon
+-using (exists (select 1 from public.products p where p.id = product_id and p.active and p.is_website_published));
+-create policy website_published_images on public.product_images as restrictive for select to anon
+-using (exists (select 1 from public.product_colors c where c.id = color_id));
+-
+-revoke select on public.products from public, anon;
+-revoke select (barcode) on public.products from public, anon;
+-grant select (id, name, slug, description, category, category_id, base_price, base_price_usd,
+-              discount_percent, featured, created_at, active, is_website_published, stock_by_size)
+-  on public.products to anon;
+-
+--- Size writers must lock product then colour before touching a size. The normal
+--- POS product projection, where installed, consumes only the colour delta.
+-create function public.project_sized_stock() returns trigger
+-language plpgsql set search_path = '' as $$
+-declare
+-  target uuid := case when tg_op = 'DELETE' then old.color_id else new.color_id end;
+-  total integer;
+-begin
+-  if tg_op = 'UPDATE' and (new.id, new.color_id, new.size_system, new.size_label)
+-       is distinct from (old.id, old.color_id, old.size_system, old.size_label) then
+-    raise exception 'size_identity_immutable';
+-  end if;
+-  if not exists (
+-    select 1 from public.product_colors c join public.products p on p.id = c.product_id
+-    where c.id = target and p.stock_by_size
+-  ) then
+-    raise exception 'size_stock_requires_sized_product';
+-  end if;
+-  select coalesce(sum(s.stock_quantity), 0) into total
+-    from public.product_color_sizes s where s.color_id = target;
+-  update public.product_colors set stock_quantity = total
+-    where id = target and stock_quantity is distinct from total;
+-  return null;
+-end;
+-$$;
+-create trigger project_sized_stock after insert or update or delete on public.product_color_sizes
+-for each row execute function public.project_sized_stock();
+-
+-create function public.guard_sized_colour_stock() returns trigger
+-language plpgsql set search_path = '' as $$
+-begin
+-  if tg_op = 'UPDATE' and new.product_id <> old.product_id then
+-    raise exception 'colour_product_immutable';
+-  end if;
+-  if exists (select 1 from public.products p where p.id = new.product_id and p.stock_by_size)
+-    and new.stock_quantity <> (select coalesce(sum(s.stock_quantity), 0)
+-                               from public.product_color_sizes s where s.color_id = new.id) then
+-    raise exception 'sized_stock_must_use_size';
+-  end if;
+-  return new;
+-end;
+-$$;
+-create trigger guard_sized_colour_stock before insert or update of stock_quantity, product_id
+-on public.product_colors for each row execute function public.guard_sized_colour_stock();
+-
+--- Explicit conversion of legacy shoes needs its own reconciled migration.
+-create function public.guard_stock_mode() returns trigger
+-language plpgsql set search_path = '' as $$
+-begin
+-  if new.stock_by_size is distinct from old.stock_by_size then
+-    raise exception 'stock_mode_immutable';
+-  end if;
+-  if old.category = 'belt' and new.category <> 'belt' then
+-    raise exception 'belt_reclassification_requires_catalogue_review';
+-  end if;
+-  return new;
+-end;
+-$$;
+-create trigger guard_stock_mode before update of stock_by_size, category on public.products
+-for each row execute function public.guard_stock_mode();
+-
+ alter table public.order_items add column color_id uuid references public.product_colors(id);
+ alter table public.order_items add column size_id uuid;
++alter table public.order_items add column size_system text;
+ alter table public.order_items add column size_label text;
+ alter table public.order_items add constraint website_order_size_colour
+   foreign key (color_id, size_id) references public.product_color_sizes(color_id, id);
+ alter table public.order_items add constraint website_order_size_snapshot check (
+-  (size_id is null and size_label is null) or (color_id is not null and size_id is not null and size_label is not null)
++  (size_id is null and size_system is null and size_label is null)
++  or (color_id is not null and size_id is not null and size_system is not null and size_label is not null)
+ );
+ 
+ alter table public.orders add column website_request_id uuid unique;
+@@ -124,13 +28,14 @@
+ 
+ create function public.website_create_order(p_request_id uuid, p_order jsonb, p_items jsonb)
+ returns table (order_id uuid, order_number text, created boolean)
+-language plpgsql security invoker set search_path = '' as $$
++language plpgsql security definer set search_path = '' as $$
+ declare
+   saved public.orders%rowtype;
+   product public.products%rowtype;
+   colour public.product_colors%rowtype;
+   size_row public.product_color_sizes%rowtype;
+   item record;
++  stock_after integer;
+   order_number_input text := p_order->>'order_number';
+   subtotal_value integer := 0;
+   subtotal_before_discount integer := 0;
+@@ -178,7 +83,7 @@
+     select * into product from public.products p where p.id = item.product_id and p.active and p.is_website_published;
+     if not found then raise exception 'website_variant_unavailable'; end if;
+     select * into colour from public.product_colors c where c.id = item.color_id and c.product_id = product.id;
+-    if not found or product.stock_by_size <> (item.size_id is not null) or item.quantity > 10 then
++    if not found or (product.stock_tracking_mode = 'size') <> (item.size_id is not null) or item.quantity > 10 then
+       raise exception 'website_variant_unavailable';
+     end if;
+ 
+@@ -188,23 +93,22 @@
+       raise exception 'website_price_changed';
+     end if;
+ 
+-    if product.stock_by_size then
+-      update public.product_color_sizes s set stock_quantity = s.stock_quantity - item.quantity
+-      where s.id = item.size_id and s.color_id = colour.id and s.stock_quantity >= item.quantity returning * into size_row;
+-      if not found then raise exception 'website_variant_unavailable'; end if;
+-    else
+-      size_row := null;
+-      update public.product_colors c set stock_quantity = c.stock_quantity - item.quantity
+-      where c.id = colour.id and c.stock_quantity >= item.quantity;
+-      if not found then raise exception 'website_variant_unavailable'; end if;
+-    end if;
++    stock_after := public.pos_change_variant_stock(product.id, colour.id, item.size_id, -item.quantity, false);
++    if stock_after is null then raise exception 'website_variant_unavailable'; end if;
++    select * into size_row from public.product_color_sizes s where s.id = item.size_id;
++    insert into public.stock_movements (
++      product_id, color_id, size_id, size_system, size_label, delta, quantity_after, reason, reference_uuid
++    ) values (
++      product.id, colour.id, size_row.id, size_row.size_system, size_row.size_label,
++      -item.quantity, stock_after, 'website_order', p_request_id
++    );
+ 
+     subtotal_value := subtotal_value + unit_price_value * item.quantity;
+     subtotal_before_discount := subtotal_before_discount + product.base_price * item.quantity;
+     lines := lines || jsonb_build_array(jsonb_build_object(
+       'product_id', product.id, 'product_name', product.name, 'product_slug', product.slug,
+       'color_id', colour.id, 'color_name', colour.color_name, 'color_hex', colour.color_hex,
+-      'size_id', size_row.id, 'size_label', size_row.size_system || ' ' || size_row.size_label,
++      'size_id', size_row.id, 'size_system', size_row.size_system, 'size_label', size_row.size_label,
+       'unit_price', unit_price_value, 'quantity', item.quantity, 'line_total', unit_price_value * item.quantity
+     ));
+   end loop;
+@@ -222,9 +126,9 @@
+   ) returning * into saved;
+ 
+   insert into public.order_items (order_id, product_id, product_name, product_slug, color_id,
+-    color_name, color_hex, size_id, size_label, unit_price, quantity, line_total)
++    color_name, color_hex, size_id, size_system, size_label, unit_price, quantity, line_total)
+   select saved.id, l.* from jsonb_to_recordset(lines) as l(product_id uuid, product_name text,
+-    product_slug text, color_id uuid, color_name text, color_hex text, size_id uuid, size_label text,
++    product_slug text, color_id uuid, color_name text, color_hex text, size_id uuid, size_system text, size_label text,
+     unit_price integer, quantity integer, line_total integer);
+ 
+   return query select saved.id, saved.order_number, true;
+diff --git a/docs/sql/website-edit-product.review.sql b/docs/sql/website-edit-product.review.sql
+--- a/docs/sql/website-edit-product.review.sql
++++ b/docs/sql/website-edit-product.review.sql
+@@ -71,6 +71,10 @@
+       where (entry->>'id')::uuid = c.id)
+   ) then
+     raise exception 'website_colour_removal_disabled';
++  end if;
++
++  if current_product.stock_tracking_mode = 'size' and p_edit->>'category' is distinct from 'shoe' then
++    raise exception 'website_sized_product_requires_shoe_category' using errcode = '23514';
+   end if;
+ 
+   -- Website publication is owned separately. A concurrent POS publication
+diff --git a/lib/actions/orders.ts b/lib/actions/orders.ts
+--- a/lib/actions/orders.ts
++++ b/lib/actions/orders.ts
+@@ -165,7 +165,7 @@
+             total,
+             delivery_method: delivery.method,
+             items: createdOrder.items.map((item) => ({
+-              name: [item.product_name, item.size_label].filter(Boolean).join(" · "),
++              name: [item.product_name, [item.size_system, item.size_label].filter(Boolean).join(" ")].filter(Boolean).join(" · "),
+               quantity: item.quantity,
+             })),
+             delivery_address: delivery.method === "delivery" ? delivery.address?.trim() : null,
+diff --git a/lib/admin-api.ts b/lib/admin-api.ts
+--- a/lib/admin-api.ts
++++ b/lib/admin-api.ts
+@@ -201,7 +201,7 @@
+   let query = supabase
+     .from("products")
+     .select(
+-      "*, product_colors(*, product_images(*))",
++      "*, product_colors(*, product_color_sizes(*), product_images(*))",
+     )
+     .order("created_at", { ascending: false });
+ 
+@@ -229,7 +229,7 @@
+ 
+   const { data, error } = await supabase
+     .from("products")
+-    .select("*, product_colors(*, product_images(*))")
++    .select("*, product_colors(*, product_color_sizes(*), product_images(*))")
+     .eq("id", id)
+     .maybeSingle();
+ 
+diff --git a/lib/api.ts b/lib/api.ts
+--- a/lib/api.ts
++++ b/lib/api.ts
+@@ -308,7 +308,7 @@
+   }
+ }
+ 
+-const PRODUCT_SELECT = "id,name,slug,description,category,category_id,base_price,base_price_usd,discount_percent,featured,created_at,stock_by_size,product_colors!inner(id,product_id,color_name,color_hex,sort_order,stock_quantity,product_color_sizes(id,size_label,size_system,stock_quantity),product_images(id,color_id,angle,image_url,sort_order))";
++const PRODUCT_SELECT = "id,name,slug,description,category,category_id,base_price,base_price_usd,discount_percent,featured,created_at,stock_tracking_mode,product_colors!inner(id,product_id,color_name,color_hex,sort_order,stock_quantity,product_color_sizes(id,size_label,size_system,stock_quantity,archived),product_images(id,color_id,angle,image_url,sort_order))";
+ 
+ function publicProducts<Projection extends string>(
+   supabase: ReturnType<typeof createPublicClient>,
+diff --git a/lib/emails/ReceiptPDF.tsx b/lib/emails/ReceiptPDF.tsx
+--- a/lib/emails/ReceiptPDF.tsx
++++ b/lib/emails/ReceiptPDF.tsx
+@@ -27,7 +27,8 @@
+     id: string;
+     product_name: string;
+     color_name: string;
+-    size_label?: string | null;
++    size_system?: string | null;
++  size_label?: string | null;
+     color_hex: string;
+     unit_price: number;
+     quantity: number;
+@@ -325,7 +326,7 @@
+                 <View
+                   style={[styles.colourDot, { backgroundColor: item.color_hex }]}
+                 />
+-                <Text style={styles.cellMuted}>{[item.color_name, item.size_label].filter(Boolean).join(" · ")}</Text>
++                <Text style={styles.cellMuted}>{[item.color_name, [item.size_system, item.size_label].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}</Text>
+               </View>
+               <Text style={[styles.cellText, styles.colQty]}>
+                 {item.quantity}
+diff --git a/lib/mappers.ts b/lib/mappers.ts
+--- a/lib/mappers.ts
++++ b/lib/mappers.ts
+@@ -25,10 +25,10 @@
+   "id" | "name" | "slug" | "description" | "category" | "category_id" |
+   "base_price" | "base_price_usd" | "discount_percent" | "featured" | "created_at"
+ > & {
+-  stock_by_size?: boolean;
++  stock_tracking_mode?: "color" | "size";
+   product_colors: (ColorRow & {
+     product_images: ImageRow[];
+-    product_color_sizes?: Pick<Tables<"product_color_sizes">, "id" | "size_label" | "size_system" | "stock_quantity">[];
++    product_color_sizes?: Pick<Tables<"product_color_sizes">, "id" | "size_label" | "size_system" | "stock_quantity" | "archived">[];
+   })[];
+ };
+ 
+@@ -158,8 +158,8 @@
+   const colors = sortedColors.map((color) =>
+     {
+       const variant = toColorVariant(color, color.product_images ?? [], angles);
+-      if (!row.stock_by_size) return variant;
+-      const sizes = (color.product_color_sizes ?? []).map((size) => ({
++      if (row.stock_tracking_mode !== "size") return variant;
++      const sizes = (color.product_color_sizes ?? []).filter((size) => !size.archived).map((size) => ({
+         id: size.id, label: size.size_label, system: size.size_system, stockQuantity: size.stock_quantity,
+       })).sort((a, b) => a.system.localeCompare(b.system) || a.label.localeCompare(b.label, undefined, { numeric: true }));
+       return { ...variant, sizes, stockQuantity: sizes.reduce((total, size) => total + size.stockQuantity, 0) };
+@@ -180,7 +180,7 @@
+        admin, not to the product. It is carried through admin reads separately;
+        see `lib/admin-api.ts`. */
+     colors,
+-    stockBySize: row.stock_by_size ?? false,
++    stockTrackingMode: row.stock_tracking_mode ?? "color",
+     category,
+     categoryId: row.category_id ?? null,
+     angles,
+diff --git a/lib/orders-api.ts b/lib/orders-api.ts
+--- a/lib/orders-api.ts
++++ b/lib/orders-api.ts
+@@ -36,6 +36,7 @@
+   product_name: string;
+   product_slug: string;
+   color_name: string;
++  size_system?: string | null;
+   size_label?: string | null;
+   color_hex: string;
+   unit_price: number;
+diff --git a/lib/supabase/types.ts b/lib/supabase/types.ts
+--- a/lib/supabase/types.ts
++++ b/lib/supabase/types.ts
+@@ -96,6 +96,7 @@
+           color_name: string
+           color_id: string | null
+           size_id: string | null
++          size_system: string | null
+           size_label: string | null
+           id: string
+           line_total: number
+@@ -109,6 +110,7 @@
+         Insert: {
+           color_id?: string | null
+           size_id?: string | null
++          size_system?: string | null
+           size_label?: string | null
+           color_hex: string
+           color_name: string
+@@ -124,6 +126,7 @@
+         Update: {
+           color_id?: string | null
+           size_id?: string | null
++          size_system?: string | null
+           size_label?: string | null
+           color_hex?: string
+           color_name?: string
+@@ -275,9 +278,9 @@
+         ]
+       }
+       product_color_sizes: {
+-        Row: { id: string; color_id: string; size_system: string; size_label: string; stock_quantity: number }
+-        Insert: { id?: string; color_id: string; size_system: string; size_label: string; stock_quantity: number }
+-        Update: { stock_quantity?: number }
++        Row: { id: string; color_id: string; size_system: string; size_label: string; stock_quantity: number; archived: boolean }
++        Insert: { id?: string; color_id: string; size_system: string; size_label: string; stock_quantity?: number; archived?: boolean }
++        Update: { stock_quantity?: number; archived?: boolean }
+         Relationships: [{
+           foreignKeyName: "product_color_sizes_color_id_fkey"
+           columns: ["color_id"]
+@@ -355,7 +358,7 @@
+       }
+       products: {
+         Row: {
+-          stock_by_size: boolean
++          stock_tracking_mode: "color" | "size"
+           active: boolean
+           base_price: number
+           barcode: string | null
+@@ -373,7 +376,7 @@
+           slug: string
+         }
+         Insert: {
+-          stock_by_size?: boolean
++          stock_tracking_mode?: "color" | "size"
+           active?: boolean
+           base_price: number
+           barcode?: string | null
+@@ -391,7 +394,7 @@
+           slug: string
+         }
+         Update: {
+-          stock_by_size?: boolean
++          stock_tracking_mode?: "color" | "size"
+           active?: boolean
+           base_price?: number
+           barcode?: string | null
+diff --git a/lib/types.ts b/lib/types.ts
+--- a/lib/types.ts
++++ b/lib/types.ts
+@@ -75,7 +75,7 @@
+   discountPercent: number;
+   colors: ColorVariant[];
+   category: "bag" | "shoe" | "belt";
+-  stockBySize?: boolean;
++  stockTrackingMode?: "color" | "size";
+   /** The admin-managed category this product belongs to, if any. */
+   categoryId?: string | null;
+   /**
+diff --git a/scripts/catalogue_bulk_import.py b/scripts/catalogue_bulk_import.py
+--- a/scripts/catalogue_bulk_import.py
++++ b/scripts/catalogue_bulk_import.py
+@@ -48,7 +48,7 @@
+         raise ValueError("Confirm the workbook price currency as KES")
+     if not 1 <= len(entry["colours"]) <= 8:
+         raise ValueError("Enter between one and eight reviewed colours")
+-    size_system = required_text(entry["size_system"], "size system", 40) if category == "shoe" else None
++    size_system = required_text(entry["size_system"], "size system", 32) if category == "shoe" else None
+ 
+     colours = []
+     observed = []
+@@ -62,7 +62,7 @@
+             if not colour["sizes"]:
+                 raise ValueError("A shoe colour requires sized inventory")
+             for size in colour["sizes"]:
+-                size_label = required_text(size["label"], "size label", 40)
++                size_label = required_text(size["label"], "size label", 32)
+                 quantity = integer(size["quantity"], "size quantity", 0, 100_000)
+                 size_entry = {"label": size_label, "quantity": quantity}
+                 if action == "reconcile":
+diff --git a/tests/catalogue-bulk-import.test.py b/tests/catalogue-bulk-import.test.py
+--- a/tests/catalogue-bulk-import.test.py
++++ b/tests/catalogue-bulk-import.test.py
+@@ -1,6 +1,7 @@
+ """Run pure importer tests and optional disposable PostgreSQL integration."""
+ 
+ import json
++import os
+ from pathlib import Path
+ import re
+ import runpy
+@@ -17,7 +18,7 @@
+ FIXTURE = runpy.run_path(str(ROOT / "tests/catalogue-import-preview.test.py"))["fixture"]
+ CATEGORY = "10000000-0000-4000-8000-000000000001"
+ REQUEST = "10000000-0000-4000-8000-000000000002"
+-BAG = "00000000-0000-4000-8000-000000000001"
++POS_ROOT = Path(os.environ.get("PEDIGREE_POS_ROOT", ROOT.parent / "posversion2"))
+ 
+ 
+ def source_and_manifest():
+@@ -125,24 +126,36 @@
+             def quoted(value):
+                 return "$fixture$" + json.dumps(value) + "$fixture$::jsonb"
+ 
+-            sql((ROOT / "tests/website-edit-product.test.sql").read_text().split(r"\ir", 1)[0])
+-            edit_test = (ROOT / "tests/website-edit-product.test.sql").read_text().splitlines()
+-            marker = next(i for i, line in enumerate(edit_test) if line.startswith(r"\ir"))
+-            sql((ROOT / "docs/sql/website-edit-product.review.sql").read_text())
+-            sql("begin;\n" + "\n".join(edit_test[marker + 1:]) + "\nrollback;")
+-            sql((ROOT / "tests/catalogue-stock.fixture.sql").read_text())
+-            for filename in ("catalogue-sized-stock.review.sql", "catalogue-excel-import.review.sql"):
++            fixture = (ROOT / "tests/catalogue-stock.fixture.sql").read_text()
++            bootstrap, website = fixture.split("-- Website-specific fixture", 1)
++            sql(bootstrap)
++            migrations = POS_ROOT / "supabase/migrations"
++            canonical = migrations / "20261118130000_pos_size_inventory.sql"
++            for migration in sorted(migrations.glob("*.sql")):
++                if migration.name > canonical.name or migration.name.startswith("20261118110000"):
++                    continue
++                sql(migration.read_text())
++            if not canonical.exists():
++                raise FileNotFoundError(canonical)
++            sql("-- Website-specific fixture" + website)
++            for filename in ("website-edit-product.review.sql", "catalogue-sized-stock.review.sql",
++                             "catalogue-excel-import.review.sql"):
+                 sql((ROOT / "docs/sql" / filename).read_text())
++            rejected = json.loads(json.dumps(plan))
++            rejected["products"][-1]["category_id"] = REQUEST
++            sql("set role service_role;\n" + sql_for_plan(rejected), "catalogue_category_unavailable")
++            assert sql("select count(*) from products;") == "0"
++            assert sql("select count(*) from excel_catalogue_imports;") == "0"
++            assert sql("select count(*) from stock_movements;") == "0"
+             assert json.loads(sql("set role service_role;\n" + sql_for_plan(plan)))["created"] == 3
+-            assert sql("select count(*) from products where stock_by_size and publish_to_pos;") == "0"
++            assert sql("select count(*) from products where stock_tracking_mode='size' and publish_to_pos;") == "0"
+             if not single_backend:
+                 assert sql("set role anon; select count(id) from products;") == "0"
+                 assert sql("set role anon; select count(*) from product_color_sizes;") == "0"
+             else:
+-                assert sql("select count(*) from pg_policies where policyname like 'website_published%';") == "3"
+-            sql("set role anon; select barcode from products;", "permission denied")
++                assert sql("select count(*) from pg_policies where policyname='Read published sizes';") == "1"
+             assert sql("select sum(stock_quantity) from products where slug in ('sized-shoe','fixture-belt','fixture-bag');") == "15"
+-            assert sql("select count(*) from product_images i join product_colors c on c.id=i.color_id where c.product_id <> '" + BAG + "';") == "0"
++            assert sql("select count(*) from product_images;") == "0"
+             product, color, size40, size46 = sql("""
+                 select p.id, c.id, s.id, sl.id from products p join product_colors c on c.product_id=p.id
+                 join product_color_sizes s on s.color_id=c.id and s.size_label='40'
+@@ -152,8 +165,8 @@
+             sql(f"update products set active=true,is_website_published=true where id='{product}';")
+             if not single_backend:
+                 assert sql("set role anon; select count(id) from products; select count(*) from product_color_sizes;") == "1\n4"
+-            sql(f"update products set publish_to_pos=true where id='{product}';", "products_sized_pos_rollout_check")
+-            sql(f"update product_colors set stock_quantity=stock_quantity-1 where id='{color}';", "sized_stock_must_use_size")
++            sql(f"update products set publish_to_pos=true where id='{product}';")
++            sql(f"update product_colors set stock_quantity=stock_quantity-1 where id='{color}';", "size_stock_requires_size_id")
+             order = {"order_number": "PED-2026-0001", "subtotal": 200, "delivery_fee": 0,
+                      "customer_name": "Fixture", "customer_phone": "000", "delivery_method": "pickup"}
+             first = {"product_id": product, "color_id": color, "size_id": size40, "quantity": 1, "unit_price": 100}
+@@ -162,6 +175,10 @@
+             def checkout(items, request=REQUEST, details=order):
+                 return f"select * from public.website_create_order('{request}', {quoted(details)}, {quoted(items)});"
+ 
++            sql(f"update product_color_sizes set archived=true where id='{size40}';")
++            sql(checkout([first, second]), "website_variant_unavailable")
++            sql(f"update product_color_sizes set archived=false where id='{size40}';")
++            sql("set role service_role; update product_color_sizes set stock_quantity=0;", "permission denied")
+             sql(checkout([{**first, "size_id": None}, second]), "website_variant_unavailable")
+             sql(checkout([first, {**second, "unit_price": 50}]), "website_price_changed")
+             assert sql("select count(*) from orders;") == "0"
+@@ -169,25 +186,60 @@
+             first_result = sql("set role service_role; " + checkout([first, second]))
+             duplicate = sql("set role service_role; " + checkout([first, second]))
+             assert first_result.endswith("|t") and duplicate == first_result[:-1] + "f"
+-            assert sql("select size_label from order_items order by size_label;") == "EU 40\nEU 46"
++            assert sql("select size_system, size_label from order_items order by size_label;") == "EU|40\nEU|46"
+             assert sql(f"select stock_quantity from products where id='{product}';") == "4"
+-
+-            queries = [
+-                checkout([second], REQUEST[:-1] + str(n), {**order, "subtotal": 100, "order_number": f"PED-2026-000{n}"})
+-                for n in (3, 4)
+-            ]
++            assert sql(f"select count(*) from stock_movements where reference_uuid='{REQUEST}';") == "2"
++            sql(f"delete from product_color_sizes where id='{size40}';", "violates foreign key constraint")
++
++            actor = REQUEST[:-1] + "5"
++            auth_user = REQUEST[:-1] + "6"
++            sql(f"insert into auth.users(id) values ('{auth_user}');"
++                f"insert into pos_users(id,auth_user_id,name,pin_hash,role) values "
++                f"('{actor}','{auth_user}','Isolated cashier','fixture','cashier');")
++            pos_request = REQUEST[:-1] + "7"
++            cash_cart = [{**second, "price_at_sale": 100}]
++            pos_sale = (f"set role authenticated; select set_config('request.jwt.claim.sub','{auth_user}',false); "
++                        f"select public.pos_record_sale('{pos_request}','{actor}',100,'cash',100,{quoted(cash_cart)});")
++            web_sale = ("set role service_role; "
++                        + checkout([second], REQUEST[:-1] + "3", {**order, "subtotal": 100, "order_number": "PED-2026-0003"}))
+             if single_backend:
+-                sql(queries[0])
+-                sql(queries[1], "website_variant_unavailable")
++                sql(pos_sale)
++                sql(web_sale, "website_variant_unavailable")
+             else:
+-                # Race two independent orders for the final unit of EU 46.
++                # Both requests pass the last unit through the same locked writer.
+                 from concurrent.futures import ThreadPoolExecutor
+                 with ThreadPoolExecutor(max_workers=2) as race:
+-                    results = list(race.map(lambda q: subprocess.run(command, input=q, text=True, capture_output=True, timeout=12), queries))
++                    results = list(race.map(lambda q: subprocess.run(command, input=q, text=True, capture_output=True, timeout=12),
++                                            [pos_sale, web_sale]))
+                 assert sorted(result.returncode for result in results) == [0, 3]
+-                assert "website_variant_unavailable" in next(result.stderr for result in results if result.returncode)
++                assert any(marker in next(result.stderr for result in results if result.returncode)
++                           for marker in ("website_variant_unavailable", "insufficient_stock"))
++            assert sql(f"select count(*) from stock_movements where size_id='{size46}' and delta=-1;") == "2"
+             assert json.loads(sql("set role service_role;\n" + sql_for_plan(plan))) == {"created": 0, "linked": 0, "reconciled": 0, "replayed": 3}
+             assert sql(f"select stock_quantity from products where id='{product}';") == "3"
++            assert sql(f"select count(*) from stock_movements where product_id='{product}' and reason='excel_catalogue_import';") == "3"
++
++            sized_reconcile = json.loads(json.dumps(plan))
++            sized_reconcile["workbook_sha256"] = "d" * 64
++            sized_reconcile["products"] = sized_reconcile["products"][:1]
++            shoe = sized_reconcile["products"][0]
++            shoe.update(action="reconcile", product_id=product,
++                        stock_cutoff="2026-11-20T09:00:00+03:00", evidence="Fixture cutoff")
++            for colour in shoe["colours"]:
++                for size in colour["sizes"]:
++                    size["expected_quantity"] = size["quantity"] if colour["name"] == "Red" else 0
++                    size["quantity"] = size["expected_quantity"] + (2 if size["label"] == "46" else 0)
++                colour["expected_quantity"] = sum(size["expected_quantity"] for size in colour["sizes"])
++                colour["quantity"] = sum(size["quantity"] for size in colour["sizes"])
++            sql(f"update product_color_sizes set archived=true where id='{size40}';")
++            sql(sql_for_plan(sized_reconcile), "catalogue_existing_stock_mismatch")
++            sql(f"update product_color_sizes set archived=false where id='{size40}';")
++            assert json.loads(sql(sql_for_plan(sized_reconcile)))["reconciled"] == 1
++            assert sql(f"select stock_quantity from product_color_sizes where id='{size46}';") == "2"
++            assert sql(f"select stock_quantity from product_colors where id='{color}';") == "2"
++            assert sql(f"select stock_quantity from products where id='{product}';") == "5"
++            assert json.loads(sql(sql_for_plan(sized_reconcile)))["replayed"] == 1
++            assert sql(f"select count(*) from stock_movements where size_id='{size46}' and delta=2;") == "2"
+ 
+             changed = json.loads(json.dumps(plan))
+             changed["products"][0]["base_price"] += 1
+@@ -222,7 +274,7 @@
+             sql(checkout([belt_line], REQUEST[:-1] + "9", {**order, "subtotal": 91, "order_number": "PED-2026-0009"}))
+             assert sql("select subtotal, discount_total, total from orders where order_number='PED-2026-0009';") == "101|10|91"
+             mode = "sequential last-unit check" if single_backend else "concurrent last-unit check"
+-            print(f"PostgreSQL import, replay, publication, checkout rollback, edit preservation and {mode} passed")
++            print(f"PostgreSQL import, replay, publication, checkout rollback, historical references and {mode} passed")
+         finally:
+             if not single_backend:
+                 subprocess.run(["pg_ctl", "-D", data, "-m", "immediate", "-w", "stop"], check=True)
+diff --git a/tests/catalogue-stock.fixture.sql b/tests/catalogue-stock.fixture.sql
+--- a/tests/catalogue-stock.fixture.sql
++++ b/tests/catalogue-stock.fixture.sql
+@@ -1,11 +1,29 @@
+--- Extend the existing edit fixture with the deployed columns these contracts use.
+-alter table products add constraint products_category_check check (category in ('bag','shoe'));
+-alter table products alter column stock_quantity set default 0;
+-alter table products alter column stock_quantity set not null;
+-alter table products alter column id set default gen_random_uuid();
+-alter table products alter column discount_percent set default 0;
+-alter table products alter column featured set default false;
+-alter table products add column created_at timestamptz not null default now();
++-- Isolated Supabase primitives required by the POS migration chain.
++create role anon;
++create role authenticated;
++create role service_role bypassrls;
++create schema auth;
++create schema storage;
++create schema extensions;
++create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb);
++create function auth.uid() returns uuid language sql stable as $$
++  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
++$$;
++create function auth.role() returns text language sql stable as $$
++  select nullif(current_setting('request.jwt.claim.role', true), '')
++$$;
++grant usage on schema auth, extensions to public;
++create table storage.buckets (
++  id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
++);
++create table storage.objects (
++  id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets,
++  name text, unique(bucket_id, name)
++);
++alter default privileges in schema public grant all on tables to service_role;
++
++-- Website-specific fixture after the canonical POS migration chain.
++alter table public.products add column category_id uuid;
+ create table categories (id uuid primary key, is_active boolean not null);
+ insert into categories values ('10000000-0000-4000-8000-000000000001', true);
+ 
+@@ -22,27 +40,3 @@
+   color_name text not null, color_hex text not null,
+   unit_price integer not null, quantity integer not null, line_total integer not null
+ );
+-grant all on orders, order_items, categories to service_role;
+-grant select on products, product_colors, product_images to anon;
+-alter table products enable row level security;
+-alter table product_colors enable row level security;
+-alter table product_images enable row level security;
+-create policy legacy_products on products for select to anon using (true);
+-create policy legacy_colours on product_colors for select to anon using (true);
+-create policy legacy_images on product_images for select to anon using (true);
+-
+--- Same delta behavior as POS pos_project_product_stock, including the product lock.
+-create function fixture_pos_project_product_stock() returns trigger
+-language plpgsql as $$
+-begin
+-  if tg_op <> 'INSERT' then
+-    update public.products set stock_quantity = stock_quantity - old.stock_quantity where id = old.product_id;
+-  end if;
+-  if tg_op <> 'DELETE' then
+-    update public.products set stock_quantity = stock_quantity + new.stock_quantity where id = new.product_id;
+-  end if;
+-  return null;
+-end;
+-$$;
+-create trigger fixture_pos_product_stock after insert or delete or update of stock_quantity, product_id
+-on product_colors for each row execute function fixture_pos_project_product_stock();
+diff --git a/tests/public-catalogue.test.mjs b/tests/public-catalogue.test.mjs
+--- a/tests/public-catalogue.test.mjs
++++ b/tests/public-catalogue.test.mjs
+@@ -23,13 +23,14 @@
+     id: "published", name: "Shoes", slug: "visible-shoe", description: "Bag",
+     category: "shoe", category_id: "shoes", base_price: 500, base_price_usd: null,
+     discount_percent: 0, featured: true, created_at: "2026-11-18",
+-    stock_by_size: true, active: true, is_website_published: true, barcode: "INTERNAL",
++    stock_tracking_mode: "size", active: true, is_website_published: true, barcode: "INTERNAL",
+     product_colors: [{
+       id: "tan", product_id: "published", color_name: "Tan", color_hex: "#804000",
+       sort_order: 0, stock_quantity: 99, product_images: [],
+       product_color_sizes: [
+-        { id: "s46", size_system: "EU", size_label: "46", stock_quantity: 0 },
+-        { id: "s40", size_system: "EU", size_label: "40", stock_quantity: 2 },
++        { id: "s46", size_system: "EU", size_label: "46", stock_quantity: 0, archived: false },
++        { id: "s40", size_system: "EU", size_label: "40", stock_quantity: 2, archived: false },
++        { id: "s44", size_system: "EU", size_label: "44", stock_quantity: 9, archived: true },
+       ],
+     }],
+   };
+diff --git a/tests/website-edit-product.test.sql b/tests/website-edit-product.test.sql
+--- a/tests/website-edit-product.test.sql
++++ b/tests/website-edit-product.test.sql
+@@ -7,7 +7,7 @@
+   category text not null, category_id uuid, base_price integer not null, base_price_usd integer,
+   barcode text, publish_to_pos boolean not null, discount_percent integer not null,
+   featured boolean not null, active boolean not null, is_website_published boolean not null,
+-  stock_quantity integer not null
++  stock_quantity integer not null, stock_tracking_mode text not null default 'color'
+ );
+ create table public.product_colors (
+   id uuid primary key default gen_random_uuid(), product_id uuid not null references public.products,

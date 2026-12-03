@@ -16,14 +16,14 @@ export const returnSaleSchema = z.object({
   id: z.string().uuid(), staff_name: z.string(), total: money, created_at: z.string(), payment_method: z.string(),
   items: z.array(z.object({
     id: z.string().uuid(), product_id: z.string().uuid(), color_id: z.string().uuid().nullable(),
-    name: z.string(), color_name: z.string().nullable(), quantity: z.number().int().positive(), unit_price: money,
+    name: z.string(), color_name: z.string().nullable(), size_system: z.string().nullish(), size_label: z.string().nullish(), quantity: z.number().int().positive(), unit_price: money,
     refund_budget: money, returned_quantity: z.number().int().nonnegative(),
   })),
 });
 export const returnReceiptSchema = z.object({
   id: z.string().uuid(), sale_id: z.string().uuid(), processed_by_name: z.string(),
   refund_amount: money, reason: z.string(), created_at: z.string(),
-  items: z.array(z.object({ id: z.string().uuid(), product_name: z.string(), color_name: z.string().nullable(),
+  items: z.array(z.object({ id: z.string().uuid(), product_name: z.string(), color_name: z.string().nullable(), size_system: z.string().nullish(), size_label: z.string().nullish(),
     quantity: z.number().int().positive(), refund_amount: money })),
 });
 export const returnSaleSummarySchema = z.object({

@@ -6,6 +6,47 @@ Statuses: **Not started**, **In progress**, **Implemented**, **Tested**,
 
 ## Current phase
 
+**2026-12-03 — Website parity branch (`feature/website-parity`) — IN REVIEW, not committed.**
+Restores the Nov 30 stash (`backup POS catalogue and inventory work`) onto
+`main` and finishes it, so the POS matches the storefront's shared catalogue:
+
+- **Belts.** `PRODUCT_CATEGORIES` is `bag | shoe | belt`; catalogue reads no
+  longer filter belts out; the till shows a Belts tab; migration
+  `20261118120000_pos_catalogue_multi_image.sql` widens
+  `products_category_check` and adds `pos_manager_save_catalogue_product`,
+  which accepts belts and derives the type from a Belts category root.
+- **Website-compatible catalogue.** Multiple images per colour with angle
+  and sort order, `category_id` saved with the legacy type, USD override,
+  storefront field limits enforced on first publication.
+- **Size inventory** (`20261118130000_pos_size_inventory.sql`) and **private
+  SKUs** (`20261118110000_pos_private_product_codes.sql`), which the storefront
+  review SQL in Pedigree Leather already depends on.
+- **Colour HEX entry** ported from `main`'s uncommitted work to both product
+  forms (`components/manager/color-hex-field.tsx`). The new save RPC already
+  keeps image rows on a swatch edit (upsert on `color_id, angle`), so `main`'s
+  untracked `20261130120000_pos_preserve_images_on_swatch_edit.sql` is **not**
+  carried over: it re-creates the retired `pos_manager_update_product` with a
+  `bag | shoe` check and must not be applied after this branch.
+- **Login screen redesign.** Brand panel with shop clock, larger PIN slots,
+  labelled Enter key, inline error and lockout text, one shake per rejected
+  PIN (motion-safe only). Sign-in logic is unchanged.
+
+Checks: `tsc` and ESLint clean; 34 Node unit tests pass (includes new
+`tests/catalogue-validation.test.mjs`). Not run: pgTAP suites and Playwright,
+because the local Supabase container is stopped and running them requires
+`supabase db reset`. Nothing was applied to the shared database. Migration
+order on the live project (`products_category_check`, size tables, SKU grant)
+must be confirmed before deployment; the SKU migration requires the
+storefront's explicit product projection, which Pedigree Leather already uses.
+
+**2026-11-30 — Login branding and inventory history.** Updated the PIN
+screen branding and added recovery for failed stock-history reads. The
+history query uses explicit relationships and can display a ledger entry
+whose product is unavailable. Production root cause and rollout remain
+unverified. Vercel reports that the custom domain belongs to a different
+project from the legacy `pedigree-pos` project and denies access to that
+project's deployments and runtime logs.
+
 **M-Pesa C2B acknowledgements and Sandbox URL registration — IMPLEMENTED AND BUILD-VERIFIED; reset/registration blocked by local runtime/network.**
 
 Realtime setup already skips missing storefront orders. C2B confirmation and
@@ -1004,3 +1045,116 @@ Verification:
 
 - Set the receipt print rule to `size: 80mm auto` with zero margins as requested.
   Browsers that ignore this declaration use the selected printer paper size.
+
+## 2026-11-18 — Internal product codes and labels
+
+- Reused the existing `products.barcode` column and manager write RPCs for
+  Product Code / SKU. POS and manager searches support these codes.
+- Reworked the manager print view for the first label on Avery 5160 Letter
+  stock. Material is entered during printing and the colour can be selected
+  from the saved variants.
+- Prepared a storefront patch with an explicit public product projection and
+  internal admin search and label changes. Added a coordinated column-grant
+  migration and pgTAP coverage for SKU visibility.
+- POS lint, TypeScript and production build passed. The storefront patch
+  applies cleanly and the patched checkout passed its TypeScript check.
+  Local Supabase and Chromium were unavailable for SQL and browser
+  verification. The shared migration and storefront release are pending.
+
+## 2026-11-18 — Website-compatible products and multi-image uploads
+
+- Expanded manager create and edit with hierarchical storefront categories,
+  discount, shared-rate USD preview and optional existing USD override.
+- Added native multi-file selection, drag-and-drop, device-local previews,
+  angle selection, removal, replacement and upload progress per colour.
+  JPEG, PNG, WebP and AVIF use the original bytes, with server-side decoding
+  and the existing 4 MB limit.
+- Prepared an additive catalogue RPC migration for review. The existing RPC
+  signatures, tables, stock triggers and publication policies remain in place.
+  The draft and publish saves use the same shared product and colour records.
+- Applied the storefront's category mapping and editor limits on first
+  publication. Existing products can keep their legacy details while photos
+  are edited. The source schema has no material column.
+- Found cross-app dependencies around publication RLS, SKU grants, storefront
+  cache invalidation and colour IDs. The storefront admin rebuilds colour IDs
+  in separate requests and can overwrite a stored photo before confirming the
+  product save. Its bag and shoe detail metadata also mishandles absolute
+  image URLs. The storefront repository was used as a read-only reference.
+- Lint and TypeScript passed. Five image and action tests passed with mocked
+  Storage. PostgreSQL single-user runs passed 22 functional assertions against
+  both the POS baseline and a combined storefront/POS schema. The standalone
+  backend bypasses RLS, so the anonymous publication assertion is still
+  pending on a running Supabase stack. Read-only storefront mapper and loader
+  fixtures passed for ordered and encoded WebP paths and missing photographs.
+- The standard build failed when the sandbox denied Turbopack's local port
+  binding. An isolated Webpack production build passed with a mocked font
+  response and the TypeScript compiler API. Chromium startup and the local
+  Supabase endpoint were unavailable. Desktop and mobile file selection,
+  Storage uploads, and published storefront visibility still need a browser
+  and an isolated Supabase stack.
+
+### Future mobile POS work
+
+- Review mobile navigation and header layout.
+- Improve product list and search responsiveness.
+- Review product form spacing and small-screen colour and photo controls.
+- Check touch target size for buttons and inputs.
+- Prevent horizontal scrolling across the manager and till views.
+
+## 2026-11-18 — Multi-image migration hardening review
+
+- Hardened the pending catalogue RPC with an independent active-manager
+  check, verification of the request claim, scoped Storage URL validation,
+  and dependency checks. The multi-image interface and RPC signature stay
+  the same.
+- Separated website publication from POS visibility and preserved the
+  current active state on edits unless the manager changes it. Protected
+  supplied colour IDs, history FKs, ledger entries and JSON snapshot
+  references. Added a stock projection postcondition.
+- Added a read-only preflight for the review target and expanded the SQL
+  regression suite. The private-code migration was excluded from the
+  isolated database used for this review.
+- Lint, TypeScript, five image/action tests and 40 standalone PostgreSQL
+  assertions passed. The local Supabase endpoint was unavailable, so the
+  anonymous publication assertion remains pending. The standard build was
+  blocked by Turbopack's sandbox port binding. An isolated Webpack production
+  build passed with mocked fonts and the TypeScript compiler API.
+- The hardened SQL is ready for isolated staging after comparing the
+  read-only preflight output with the expected schema and configuring the
+  trusted staging Storage origin. The actual production schema and grants
+  remain unverified.
+
+## 2026-11-20 — Shared catalogue inventory compatibility review
+
+- Added the review migration `20261118130000_pos_size_inventory.sql`. Shoes can retain their colour UUIDs and allocate stock to stable size UUIDs through a replayable manager RPC. Sized cash sales, existing digital payment inventory snapshots, returns and adjustments use the exact variant. Historical rows retain their amounts and identifiable variants. The till selects size after an internal-code lookup. Stock adjustments and receipts show the captured size.
+- The catalogue editor supports creating and editing without photos and associating original WebP, JPEG and PNG files later. The SQL fixture checks associations on the original colour UUID and preserves a zero balance. Node tests check actual image formats and upload bytes. The Playwright workflows now include the three formats, an internal code and two concurrent tills with a same-variant sale/adjustment race.
+- The storefront review RPC ran against the draft POS schema in a disposable PostgreSQL fixture. It preserved POS publication, existing size IDs and balances, accepted a new zero-stock colour, and rejected a stale edit. The offline workbook preview tests passed. The POS allocation replay is verified, including replay after a sale. The cross-application import writer, source deduplication records, sized website checkout and legacy return reconciliation still need coordinated release work. The private SKU migration remains separate.
+- Local verification passed ESLint, strict TypeScript, eight POS Node test files, four storefront import preview tests and the storefront public catalogue test file. The disposable PostgreSQL 17.12 fixture ran the draft inside rollback transactions and exercised RLS with non-system object IDs. It passed 375 pgTAP assertions across 11 suites, including 48 catalogue and 45 size-inventory assertions. The existing management duplicate-PIN assertion also failed against the baseline fixture. Five additional assertions passed with the proposed website editor.
+- Playwright discovered 13 tests. The browser run stopped at the first local Supabase connection error. The sandbox also blocked starting a listening PostgreSQL instance, so concurrent RPCs and live Storage through Supabase remain unverified. The production build could not fetch Google Fonts. An offline Turbopack retry was blocked by the worker's port bind, and a Webpack retry failed while reading the TypeScript CLI configuration. No production, staging or existing local Supabase schema was changed. No live stock, provider requests, deployment or push occurred.
+- Release sequencing and the shared fields are documented in [database-contract.md](database-contract.md#shared-shoe-size-inventory-review).
+
+## 2026-11-20 — Size-inventory verification follow-up
+
+- Added coverage for the exact `22023 invalid_product` condition from the earlier photo-free test payload. The payload had omitted `isWebsitePublished`. Retrying the same request UUID with the explicit draft flag passes. No size-inventory application regression was reproduced.
+- The standalone PostgreSQL fixture passed 381 assertions across 11 POS suites, including 50 size and 49 catalogue assertions. The added checks verify final balances for each size and colour, the product total, original sale/return references and the adjustment's original ledger record after later sales. The five website edit compatibility assertions passed. The only unexpected SQL failure was management assertion 23, `active duplicate PIN rejected`. It expected `23505 pin_in_use` and got no exception on both the baseline and draft. The fixture seed hash fails verification against its documented cashier PIN. A scratch-only rerun using the PIN enrolled by the test passed the duplicate assertion.
+- All eight POS Node test files, eight website workbook/compiler tests, and three website Node test files passed. The normal production build stopped at Google Fonts DNS/fetch. Local Supabase startup was blocked by the read-only Podman runtime, local TCP operations returned `EPERM`, and Chromium failed in Crashpad. The Playwright run reported nine environment failures and four tests did not run. Browser Storage and concurrent RPC results remain pending.
+- The website stock proposal fails when installed over the POS size draft because both create `product_color_sizes`. The site uses `stock_by_size`, has independent stock triggers and rollout checks, and its Excel writer assumes a different direct-write and archived-variant contract. These blockers are recorded in [database-contract.md](database-contract.md#website-proposal-compatibility). Website checkout and Excel writing remain blocked for the shared POS target. Only disposable fixtures were used for database verification.
+
+## 2026-11-20 — Unified website and POS size inventory
+
+- The POS migration `20261118130000_pos_size_inventory.sql` is the single source for `stock_tracking_mode`, size UUIDs, archive rules, stock projection and the private stock writer. The website changes are delivered in [storefront-shared-size-inventory.patch](docs/storefront-shared-size-inventory.patch). The website worktree is outside the writable workspace. The patch applies cleanly to its current contents and was verified on a disposable copy.
+- Website checkout and Excel writes now consume the same size schema and locked writer as POS. Website order lines keep the same size UUID, system and label values as POS history. Website checkout records an exact movement per grouped variant. Excel source claims and stock movements share an application UUID, and replay preserves later balances. The website editor preserves stock, keeps colour IDs, and rejects reclassifying sized shoes. Sized shoes can publish independently to either channel. Website-only belts remain outside the POS catalogue queries.
+- The duplicate-PIN fixture reuses the PIN enrolled by the same test. Production staff validation is unchanged. All 382 assertions passed across the 11 relevant POS pgTAP suites. The website editor SQL suite and five additional shared-schema editor assertions passed. The unified standalone PostgreSQL integration passed import rollback, create and reconcile replay, historical references, archive rejection, checkout rollback and a sequential POS/website last-unit test.
+- POS lint, TypeScript and eight Node test files passed. The patched website passed TypeScript after route type generation, three Node test files and eight compiler/preview tests. Website lint completed with 12 warnings and zero errors. Both normal builds stopped at Google Fonts access. POS Playwright stopped at the local Supabase connection error. The two-session POS/website race could not start a listening PostgreSQL server. Browser, Storage and concurrent-session results remain open. SQL and stock changes were exercised only in disposable fixtures.
+
+### Closeout verification
+
+The current website worktree contains the unified contract and follow-up edits. A fresh copy of that worktree passed the disposable PostgreSQL suite for sized edits, checkout rollback, import reconciliation and replay, historical references, and sequential POS/website contention for the last unit. The original patch is retained as a handoff record. Loopback binding still returns `EPERM`, local Supabase is unreachable, and Google Fonts DNS resolution fails. Simultaneous requests, browser Storage and production builds remain release checks.
+
+## 2026-11-20 — Website cancellation and POS belts
+
+The POS catalogue and till now accept belts, including nested website belt categories. Belts retain colour-level balances and the shared size mode remains shoe-only. The website worktree already contains its cancellation action and publication control changes. The remaining website changes and updated release report are in [storefront-cancellation-and-belts.patch](docs/storefront-cancellation-and-belts.patch), verified against a disposable copy because the website worktree is outside the writable workspace.
+
+Cancellation locks the order and restores the outstanding ledger balance per variant. It preserves payment data, releases archived sizes to their original balance, skips undocumented and fully released reservations, and leaves refunds separate. The shared fixture verified one cancellation history row, repeat and partial release, late payment, dynamic belt creation and edit, exact barcode lookup, sale, return and adjustment.
+
+All 382 relevant POS pgTAP assertions passed. TypeScript, POS lint, eight POS Node files, three website Node files and eight website workbook/compiler tests passed. Website lint reported 12 warnings and zero errors. Both production builds failed on Google Fonts access. The concurrent cancellation fixture could not start a listening PostgreSQL instance. Browser and real Storage tests remain blocked by local environment access. Verification used disposable data only.
