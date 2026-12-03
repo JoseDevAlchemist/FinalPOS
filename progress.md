@@ -6,7 +6,7 @@ Statuses: **Not started**, **In progress**, **Implemented**, **Tested**,
 
 ## Current phase
 
-**2026-12-03 — Website parity branch (`feature/website-parity`) — IN REVIEW, not committed.**
+**2026-12-03 — Website parity (`feature/website-parity`) — merged into `main` locally, not pushed.**
 Restores the Nov 30 stash (`backup POS catalogue and inventory work`) onto
 `main` and finishes it, so the POS matches the storefront's shared catalogue:
 
@@ -27,6 +27,9 @@ Restores the Nov 30 stash (`backup POS catalogue and inventory work`) onto
   untracked `20261130120000_pos_preserve_images_on_swatch_edit.sql` is **not**
   carried over: it re-creates the retired `pos_manager_update_product` with a
   `bag | shoe` check and must not be applied after this branch.
+  It and the old-form HEX edits are kept in the stash
+  `main WIP before website-parity merge` for reference; the HEX E2E check
+  was ported to the new form in `tests/e2e/management.spec.ts`.
 - **Login screen redesign.** Brand panel with shop clock, larger PIN slots,
   labelled Enter key, inline error and lockout text, one shake per rejected
   PIN (motion-safe only). Sign-in logic is unchanged.

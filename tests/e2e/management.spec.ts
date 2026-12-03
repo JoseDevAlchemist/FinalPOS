@@ -148,6 +148,35 @@ test("manager saves multiple local photos and colours, audits stock, and control
       expect.objectContaining({ delta: 2, quantity_before: 3, quantity_after: 5, reason: "Local delivery received" }),
       expect.objectContaining({ delta: -1, quantity_before: 5, quantity_after: 4, reason: "Local damaged unit" }),
     ]));
+    // Swatch edits accept pasted HEX and must keep colour and image row IDs.
+    await page.goto(`/manager/products/${productId}`);
+    const readColors = () => admin.from("product_colors")
+      .select("id,color_name,color_hex,stock_quantity,product_images(id,angle,image_url,sort_order)")
+      .eq("product_id", productId).order("id").order("angle", { referencedTable: "product_images" });
+    const beforeSwatchEdit = await readColors();
+    expect(beforeSwatchEdit.error).toBeNull();
+    expect(beforeSwatchEdit.data).toHaveLength(2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const hex = page.getByLabel("HEX value", { exact: true }).first();
+    const picker = page.getByLabel("Visual colour picker for Tan", { exact: true });
+    await hex.fill("9C66GG");
+    await expect(hex).toHaveAttribute("aria-invalid", "true");
+    await page.getByRole("button", { name: "Save product", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Enter six HEX digits");
+    await hex.fill("9C6644");
+    await expect(picker).toHaveValue("#9c6644");
+    await picker.fill("#805536");
+    await expect(hex).toHaveValue("#805536");
+    await hex.fill("9C6644");
+    await page.getByRole("button", { name: "Save product", exact: true }).click();
+    await expect(page).toHaveURL(/\/manager\/products$/);
+    const afterSwatchEdit = await readColors();
+    expect(afterSwatchEdit.error).toBeNull();
+    expect(afterSwatchEdit.data).toEqual(beforeSwatchEdit.data?.map((color) =>
+      color.color_name === "Tan" ? { ...color, color_hex: "#9C6644" } : color,
+    ));
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     await page.goto(`/manager/products/${productId}`);
     await page.getByLabel("Publish on website", { exact: true }).uncheck();
     await page.getByRole("button", { name: "Save product", exact: true }).click();
