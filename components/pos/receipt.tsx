@@ -32,13 +32,6 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
         <p className="mt-1 text-[11px] leading-tight">
           High-quality leather products
         </p>
-        <p className="mt-1 text-[10px] leading-snug">
-          Rosslyn Riviera Mall, Annex 2, Shop RLM 48
-          <br />
-          Limuru Road, Nairobi
-          <br />
-          Tel +254 791 004 004 · pedigreeleather.co.ke
-        </p>
       </header>
 
       <div className="my-3 border-t border-dashed border-black" />
@@ -134,11 +127,14 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
       <div className="my-3 border-t border-dashed border-black" />
 
       <footer className="text-center text-[10px] leading-4">
-        <p>Thank you — karibu tena.</p>
-        <p className="mt-1 opacity-70">
-          Goods exchanged within 14 days with this receipt.
+        <p className="text-[11px]">Thank you — karibu tena.</p>
+        <p className="mt-2">
+          Rosslyn Riviera Mall, Annex 2, Shop RLM 48
+          <br />
+          Limuru Road, Nairobi
+          <br />
+          Tel +254 791 004 004 · pedigreeleather.co.ke
         </p>
-        <p className="mt-1 opacity-70">Not a VAT invoice.</p>
       </footer>
     </article>
   );
