@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatKes } from "@/lib/currency";
 import { formatEatDateTime } from "@/lib/time";
+import { printReceipt } from "@/lib/print-receipt";
 import type { ReturnReceipt } from "@/lib/validation/returns";
 
 export function ReturnReceiptModal({ receipt, onClose }: { receipt: ReturnReceipt; onClose: () => void }) {
@@ -23,7 +24,7 @@ export function ReturnReceiptModal({ receipt, onClose }: { receipt: ReturnReceip
         <h2 className="font-serif text-xl font-semibold select-none">Return Receipt</h2>
         <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent">Close return receipt</button>
       </header>
-      <article className="receipt-paper mx-auto w-[80mm] bg-white px-3 py-4 font-mono text-xs text-black">
+      <article id="return-receipt-print-area" className="receipt-paper mx-auto w-[80mm] bg-white px-3 py-4 font-mono text-xs text-black">
         <h3 className="text-center text-base font-bold">PEDIGREE LEATHER</h3>
         <p className="mb-4 text-center font-bold">RETURN RECEIPT</p>
         <dl className="grid grid-cols-[auto_1fr] gap-2 border-y border-dashed border-current py-3">
@@ -40,7 +41,7 @@ export function ReturnReceiptModal({ receipt, onClose }: { receipt: ReturnReceip
         <p className="mt-3">Refund recorded for manual settlement.</p>
         <p className="mt-3 break-all text-[9px]">Return ID: {receipt.id}<br />Sale ID: {receipt.sale_id}</p>
       </article>
-      <button ref={print} type="button" onClick={() => window.print()} className="no-print mt-4 h-11 w-full rounded-lg bg-primary font-semibold text-cream focus-visible:outline-2 focus-visible:outline-accent">Print return receipt</button>
+      <button ref={print} type="button" onClick={() => printReceipt("return-receipt-print-area")} className="no-print mt-4 h-11 w-full rounded-lg bg-primary font-semibold text-cream focus-visible:outline-2 focus-visible:outline-accent">Print return receipt</button>
     </dialog>
   </div>, document.body);
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DocumentDialog } from "@/components/digital/document-dialog";
 import { Receipt } from "@/components/pos/receipt";
+import { printReceipt } from "@/lib/print-receipt";
 import type { SaleRecord } from "@/lib/validation/sales";
 
 export function ReceiptModal({ sale, onClose }: { sale: SaleRecord; onClose: () => void }) {
@@ -23,7 +24,7 @@ export function ReceiptModal({ sale, onClose }: { sale: SaleRecord; onClose: () 
   }, []);
   useEffect(() => {
     if (sale.payment_method !== "card") return;
-    const timer = window.setTimeout(() => { try { window.print(); } catch { /* The committed receipt stays available for manual printing. */ } }, 350);
+    const timer = window.setTimeout(() => { try { printReceipt("receipt-print-area"); } catch { /* The committed receipt stays available for manual printing. */ } }, 350);
     return () => window.clearTimeout(timer);
   }, [sale.payment_method]);
 
@@ -40,7 +41,7 @@ export function ReceiptModal({ sale, onClose }: { sale: SaleRecord; onClose: () 
           <button type="button" onClick={() => setDigitalOpen(true)} className="mt-3 rounded-lg border border-primary px-4 py-2 text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-accent">Send to WhatsApp / Email</button>
         </div>
         <Receipt sale={sale} />
-        <button ref={printButton} type="button" onClick={() => window.print()}
+        <button ref={printButton} type="button" onClick={() => printReceipt("receipt-print-area")}
           className="no-print mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-cream focus-visible:outline-2 focus-visible:outline-accent">
           <Printer aria-hidden="true" className="size-4" />Print receipt
         </button>

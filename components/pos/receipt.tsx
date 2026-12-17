@@ -30,7 +30,14 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
           Pedigree Leather
         </h3>
         <p className="mt-1 text-[11px] leading-tight">
-          Handcrafted bags &amp; shoes — Nairobi
+          High-quality leather products
+        </p>
+        <p className="mt-1 text-[10px] leading-snug">
+          Rosslyn Riviera Mall, Annex 2, Shop RLM 48
+          <br />
+          Limuru Road, Nairobi
+          <br />
+          Tel +254 791 004 004 · pedigreeleather.co.ke
         </p>
       </header>
 
@@ -86,12 +93,12 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
 
       <dl className="grid grid-cols-[1fr_auto] gap-x-2 text-[11px] leading-5">
         <dt>Subtotal</dt>
-        <dd className="tabular-nums">{formatKes(sale.subtotal)}</dd>
+        <dd className="text-right tabular-nums">{formatKes(sale.subtotal)}</dd>
 
         {sale.discount_amount > 0 ? (
           <>
             <dt>Discount ({sale.discount_percent}%)</dt>
-            <dd className="tabular-nums">−{formatKes(sale.discount_amount)}</dd>
+            <dd className="text-right tabular-nums">−{formatKes(sale.discount_amount)}</dd>
           </>
         ) : null}
 
@@ -113,7 +120,7 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
         {sale.payment_method === "cash" && sale.cash_tendered !== null ? (
           <>
             <dt>Tendered</dt>
-            <dd className="tabular-nums">{formatKes(sale.cash_tendered)}</dd>
+            <dd className="text-right tabular-nums">{formatKes(sale.cash_tendered)}</dd>
             <dt className="font-bold">Change</dt>
             <dd className="text-right font-bold tabular-nums">
               {formatKes(sale.change_due ?? 0)}

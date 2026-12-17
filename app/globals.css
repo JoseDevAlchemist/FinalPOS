@@ -134,8 +134,10 @@ body {
 }
 
 @media print {
+  /* Fallback only: printReceipt() sets the exact receipt height before
+     printing (see lib/print-receipt.ts). "80mm auto" is not valid CSS. */
   @page {
-    size: 80mm auto;
+    size: 80mm 297mm;
     margin: 0;
   }
 
