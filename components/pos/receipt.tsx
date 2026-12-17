@@ -13,7 +13,7 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
   return (
     <article
       id="receipt-print-area"
-      className="receipt-paper mx-auto w-[80mm] bg-white px-3 py-4 text-black"
+      className="receipt-paper mx-auto box-border w-[80mm] bg-white px-[4mm] py-4 text-black"
       style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}
     >
       <header className="text-center">
@@ -24,7 +24,7 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
           height={120}
           unoptimized
           loading="eager"
-          className="mx-auto mb-2 h-auto max-w-[120px]"
+          className="mx-auto mb-2 h-auto max-w-[100px]"
         />
         <h3 className="text-[15px] leading-tight font-bold tracking-[0.18em] uppercase">
           Pedigree Leather
@@ -43,7 +43,7 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
 
       <div className="my-3 border-t border-dashed border-black" />
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-[11px] leading-5">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-[11px] leading-6">
         <dt>Receipt</dt>
         <dd className="text-right">{shortId}</dd>
         <dt>Date</dt>
@@ -60,10 +60,10 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
             <th scope="col" className="font-normal">
               Item
             </th>
-            <th scope="col" className="text-right font-normal">
+            <th scope="col" className="w-10 text-center font-normal">
               Qty
             </th>
-            <th scope="col" className="text-right font-normal">
+            <th scope="col" className="pl-2 text-right font-normal whitespace-nowrap">
               Amount
             </th>
           </tr>
@@ -80,8 +80,8 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
                   @ {formatKes(item.unit_price)}
                 </span>
               </td>
-              <td className="py-1 text-right tabular-nums">{item.quantity}</td>
-              <td className="py-1 text-right tabular-nums">
+              <td className="py-1.5 text-center tabular-nums">{item.quantity}</td>
+              <td className="py-1.5 pl-2 text-right whitespace-nowrap tabular-nums">
                 {formatKes(item.unit_price * item.quantity)}
               </td>
             </tr>
@@ -91,7 +91,7 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
 
       <div className="my-3 border-t border-dashed border-black" />
 
-      <dl className="grid grid-cols-[1fr_auto] gap-x-2 text-[11px] leading-5">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3 text-[11px] leading-6">
         <dt>Subtotal</dt>
         <dd className="text-right tabular-nums">{formatKes(sale.subtotal)}</dd>
 
@@ -112,7 +112,7 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
 
       <div className="my-3 border-t border-dashed border-black" />
 
-      <dl className="grid grid-cols-[1fr_auto] gap-x-2 text-[11px] leading-5">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3 text-[11px] leading-6">
         <dt>Paid by</dt>
         <dd className="text-right uppercase">{method}</dd>
         {sale.mpesa_receipt ? <><dt>Confirmation</dt><dd className="text-right">{sale.mpesa_receipt}</dd></> : null}

@@ -197,7 +197,9 @@ body {
     left: 0 !important;
     width: 80mm !important;
     margin: 0 !important;
-    padding: 0 !important;
+    /* 4 mm sides keep text inside the ~72 mm printable area of 80 mm rolls. */
+    padding: 3mm 4mm 2mm !important;
+    box-sizing: border-box !important;
     box-shadow: none !important;
   }
 }
