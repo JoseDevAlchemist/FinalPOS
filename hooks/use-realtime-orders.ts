@@ -4,9 +4,20 @@ import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { useToast } from "@/components/ui/toast";
 import { formatKes } from "@/lib/currency";
-import { ordersTokenSchema, webOrderSchema } from "@/lib/validation/web-orders";
+import { announceWebOrdersChanged } from "@/lib/orders/events";
+import { ordersTokenSchema, webOrderChangeSchema } from "@/lib/validation/web-orders";
 
 export type OrdersConnection = "connecting" | "connected" | "unavailable";
+
+const NEW_ORDER_STATUSES = new Set(["pending", "pending_payment", "awaiting_payment"]);
+/*
+ * orders keeps the default replica identity, so an UPDATE event does not say
+ * what the status was before. A paid alert fires once per order per tab, and
+ * only when the payment is recent: an older paid order that is merely edited
+ * (or seen again after a reload) does not chime.
+ */
+const PAID_ALERT_WINDOW_MS = 30 * 60_000;
+const ORDERS_LINK = { label: "Open orders", href: "/pos/orders" } as const;
 
 export function useRealtimeOrders(): OrdersConnection {
   const toast = useToast();
@@ -27,6 +38,13 @@ export function useRealtimeOrders(): OrdersConnection {
     });
     const abort = new AbortController();
     const seen = new Set<string>();
+    const remember = (key: string) => {
+      seen.add(key);
+      if (seen.size > 1000) {
+        const oldest = seen.values().next().value;
+        if (oldest) seen.delete(oldest);
+      }
+    };
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let channel: ReturnType<typeof client.channel> | undefined;
@@ -71,27 +89,42 @@ export function useRealtimeOrders(): OrdersConnection {
         await client.realtime.setAuth(token.accessToken);
         if (disposed) return;
         if (!channel) {
-          channel = client.channel("pos-web-orders")
-            .on("postgres_changes", {
-              event: "INSERT", schema: "public", table: "orders",
-              filter: "status=in.(pending,pending_payment,awaiting_payment)",
-            }, (event) => {
-              if (disposed) return;
-              const parsed = webOrderSchema.safeParse(event.new);
-              if (!parsed.success || seen.has(parsed.data.id)) return;
-              const order = parsed.data;
-              seen.add(order.id);
-              if (seen.size > 1000) {
-                const oldest = seen.values().next().value;
-                if (oldest) seen.delete(oldest);
-              }
+          const handle = (event: { eventType: string; new: unknown }) => {
+            if (disposed) return;
+            announceWebOrdersChanged();
+            const parsed = webOrderChangeSchema.safeParse(event.new);
+            if (!parsed.success) return;
+            const order = parsed.data;
+
+            if (event.eventType === "INSERT" && NEW_ORDER_STATUSES.has(order.status)) {
+              if (seen.has(order.id)) return;
+              remember(order.id);
               toast.show({
                 title: "New Web Order!",
                 description: `Order ${order.order_number} for ${order.customer_name} (${formatKes(order.total)}).`,
-                variant: "success", duration: null,
+                variant: "success", duration: null, action: ORDERS_LINK,
               });
               chime();
-            })
+              return;
+            }
+
+            if (order.status === "paid") {
+              const key = `${order.id}:paid`;
+              const paidAt = order.paid_at ? Date.parse(order.paid_at) : Number.NaN;
+              const recent = Number.isNaN(paidAt) || Date.now() - paidAt < PAID_ALERT_WINDOW_MS;
+              if (seen.has(key) || !recent) return;
+              remember(key);
+              toast.show({
+                title: "Web order paid",
+                description: `Order ${order.order_number} for ${order.customer_name} is paid (${formatKes(order.total)}). Prepare it.`,
+                variant: "success", duration: null, action: ORDERS_LINK,
+              });
+              chime();
+            }
+          };
+          channel = client.channel("pos-web-orders")
+            .on("postgres_changes", { event: "INSERT", schema: "public", table: "orders" }, handle)
+            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders" }, handle)
             .subscribe((status) => {
               if (!disposed) setConnection(status === "SUBSCRIBED" ? "connected" : "unavailable");
             });

@@ -1007,3 +1007,24 @@ The importer matches the approved identity, expected colour and size balances, a
 ### Website cancellation
 
 Install the website cancellation SQL after the shared size migration and website checkout SQL. The cancellation RPC locks the order and releases only the outstanding deductions recorded for its website request UUID. Release movements use the same variant IDs as the deductions. Status history and inventory release commit together. Cancelled status stays terminal even when a late payment is recorded. Refunds remain separate. For older orders without trusted reservation evidence, cancellation changes status without inferring a stock balance. A colour-tracked shoe with an open website reservation must finish or cancel that order before size conversion.
+
+## POS web-orders page (review SQL, not applied)
+
+[docs/sql/pos-web-orders.review.sql](docs/sql/pos-web-orders.review.sql) is for review and has not been applied. Install it after `20261117110000_pos_realtime_orders.sql`, and after the storefront's `website-cancel-order.review.sql` if cancellation must release reserved stock.
+
+Read-only catalog queries against the shared project (2026-12-18) found:
+
+- `orders.status` allows `pending_payment`, `paid`, `preparing`, `ready_for_delivery`, `out_for_delivery`, `delivered` and `cancelled`. There is no `collected` value. The POS shows a picked-up `delivered` order as "Collected" and does not change the shared constraint.
+- "POS staff read incoming web orders" covered only `pending`, `pending_payment` and `awaiting_payment`. Staff could see later statuses only through the storefront's legacy `Admins read all orders` policy (`USING (true)`).
+- The legacy `Admins update orders` policy (`USING (true) WITH CHECK (true)`) lets any authenticated user update any column of any order. The legacy `order_status_history` insert and update policies are equally open.
+- `orders` has no `updated_by` column and keeps the default replica identity. `website_cancel_order` and its keep-cancelled trigger are not installed.
+- Live `order_items` has no size columns yet, so the POS treats `size_label` and `size_system` as optional.
+
+The review SQL:
+
+- Adds `orders.updated_by` and `order_status_history.changed_by_staff_id`, both nullable references to `pos_users` with `on delete set null`.
+- Replaces the pending-only read policy with one covering every status for active cashiers and managers, and adds the same for `order_items`, with a restrictive policy for disabled POS logins.
+- Adds restrictive UPDATE policies on `orders` and INSERT/UPDATE policies on `order_status_history` that block every POS login from writing directly. It adds no broad staff UPDATE policy: the Realtime bridge gives the staff JWT to the browser, so such a policy would let staff rewrite totals or payment state. Other authenticated identities keep whatever the storefront grants. Dropping the legacy broad policies is a storefront decision; its admin uses the service role.
+- Adds `pos_set_web_order_status(order, from, to)` and `pos_cancel_web_order(order, from, reason)`, both `SECURITY DEFINER` with `search_path = ''`, revoked from `PUBLIC` and `anon`, and granted to `authenticated`. Both check the active staff row through `auth.uid()`, lock the order, and refuse a stale `from` (`40001 web_order_status_changed`). The forward RPC allows exactly one step (`paid → preparing → ready_for_delivery|out_for_delivery → delivered`; pickup skips `out_for_delivery`) and never `pending_payment → paid`. A retry of a committed step returns without a second history row. Cashiers may cancel `pending_payment` and `paid`; managers may also cancel `preparing` and `ready_for_delivery`. These match `website_cancel_order`'s worker and owner rules. Cancellation delegates to `website_cancel_order` when it exists, so stock release and history commit together. Otherwise it sets the status and writes history itself. Both RPCs set `updated_by` and write `changed_by_email = 'pos:<name>'` plus the staff id.
+
+The rules are mirrored in `lib/orders/status.ts`, which drives the buttons and is covered by `tests/orders/status.test.mjs`. The SQL was applied twice to a disposable Supabase Postgres 17 container with stub tables matching the live columns and policies. Every forward, backward, skip, stale, cashier/manager cancel, disabled-staff, direct-write, `anon`-execute and delegated-cancel case behaved as described. It has not been run against the shared project.

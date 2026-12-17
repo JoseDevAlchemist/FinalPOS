@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { OpenOrdersLink } from "@/components/orders/open-orders-link";
 import { WebOrderNotifications } from "@/components/orders/web-order-notifications";
 import { BrandMark } from "@/components/brand-mark";
 import { requireStaff } from "@/lib/auth/session";
@@ -28,6 +29,13 @@ async function PosShell({ children }: { children: React.ReactNode }) {
         <BrandMark size={36} tagline />
 
         <div className="flex items-center gap-3">
+          <Link
+            href="/pos"
+            className="h-9 rounded-lg border border-border bg-card px-3 text-sm leading-9 font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Till
+          </Link>
+          <OpenOrdersLink className="h-9 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
           {staff.role === "manager" ? (
             <Link
               href="/manager"

@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Info, X, XCircle } from "lucide-react";
+import Link from "next/link";
 import {
   createContext,
   useCallback,
@@ -21,6 +22,13 @@ interface ToastItem {
   description?: string;
   variant: ToastVariant;
   persistent: boolean;
+  action?: ToastAction;
+}
+
+/** A link inside the toast, e.g. "Open orders". Following it dismisses the toast. */
+interface ToastAction {
+  label: string;
+  href: string;
 }
 
 interface ToastInput {
@@ -29,6 +37,7 @@ interface ToastInput {
   variant?: ToastVariant;
   /** null keeps an alert visible until explicitly dismissed. */
   duration?: number | null;
+  action?: ToastAction;
 }
 
 interface ToastApi {
@@ -77,6 +86,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         description: input.description,
         variant: input.variant ?? "info",
         persistent: input.duration === null,
+        action: input.action,
       };
 
       setToasts((current) => {
@@ -146,6 +156,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     <p className="mt-1 text-sm text-muted">
                       {toast.description}
                     </p>
+                  ) : null}
+                  {toast.action ? (
+                    <Link
+                      href={toast.action.href}
+                      onClick={() => dismiss(toast.id)}
+                      className="mt-2 inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-semibold text-cream hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      {toast.action.label}
+                    </Link>
                   ) : null}
                 </div>
                 <button

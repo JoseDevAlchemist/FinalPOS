@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { OpenOrdersLink } from "@/components/orders/open-orders-link";
 import { WebOrderNotifications } from "@/components/orders/web-order-notifications";
 import { BrandMark } from "@/components/brand-mark";
 import { requireManager } from "@/lib/auth/session";
@@ -41,6 +42,7 @@ async function ManagerShell({ children }: { children: React.ReactNode }) {
               Products
             </Link>
             <Link href="/manager/inventory" className="rounded-lg px-3 py-2 text-sm font-semibold text-muted hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-accent">Inventory</Link>
+            <OpenOrdersLink className="rounded-lg px-3 py-2 text-sm font-semibold text-muted hover:bg-primary/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
             <Link href="/manager/returns" className="rounded-lg px-3 py-2 text-sm font-semibold text-muted hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-accent">Returns</Link>
             <Link href="/manager/staff" className="rounded-lg px-3 py-2 text-sm font-semibold text-muted hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-accent">Staff</Link>
             <Link
