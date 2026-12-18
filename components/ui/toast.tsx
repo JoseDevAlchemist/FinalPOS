@@ -130,6 +130,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
+        data-toast-region
         className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex max-h-svh flex-col items-center gap-2 overflow-y-auto p-4 sm:items-end"
       >
         <AnimatePresence initial={false}>

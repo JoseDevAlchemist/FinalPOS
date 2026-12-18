@@ -1,52 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
-import { onWebOrdersChanged } from "@/lib/orders/events";
+import { useOpenOrdersCount } from "@/hooks/use-open-orders-count";
 
 /**
  * "Orders" in the POS and manager navigation, with the number of website
- * orders staff still have to act on. The count reloads when the layout's
- * Realtime connection reports a change and when the tab regains focus.
+ * orders staff still have to act on (see useOpenOrdersCount).
  */
-export function OpenOrdersLink({ className }: { className: string }) {
-  const [open, setOpen] = useState<number | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    let controller: AbortController | undefined;
-
-    async function load() {
-      controller?.abort();
-      controller = new AbortController();
-      try {
-        const response = await fetch("/api/pos/orders/count", {
-          cache: "no-store", credentials: "same-origin", signal: controller.signal,
-        });
-        if (!response.ok) return;
-        const body: unknown = await response.json();
-        const count = typeof body === "object" && body !== null && "open" in body ? body.open : null;
-        if (!cancelled && typeof count === "number" && Number.isInteger(count) && count >= 0) setOpen(count);
-      } catch { /* The link works without a count; the next change retries. */ }
-    }
-
-    const onFocus = () => { void load(); };
-    void load();
-    const stop = onWebOrdersChanged(() => { void load(); });
-    window.addEventListener("focus", onFocus);
-    return () => {
-      cancelled = true;
-      controller?.abort();
-      stop();
-      window.removeEventListener("focus", onFocus);
-    };
-  }, []);
-
+export function OpenOrdersLink({ className, onNavigate }: { className: string; onNavigate?: () => void }) {
+  const open = useOpenOrdersCount();
   const label = open === null ? "Orders" : `Orders, ${open} open`;
 
   return (
-    <Link href="/pos/orders" aria-label={label} className={`inline-flex items-center gap-2 ${className}`}>
+    <Link href="/pos/orders" aria-label={label} onClick={onNavigate} className={`inline-flex items-center gap-2 ${className}`}>
       Orders
       {open ? (
         <span

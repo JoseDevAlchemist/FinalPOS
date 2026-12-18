@@ -6,6 +6,7 @@ import { SignOutButton } from "@/components/auth/sign-out-button";
 import { OpenOrdersLink } from "@/components/orders/open-orders-link";
 import { WebOrderNotifications } from "@/components/orders/web-order-notifications";
 import { BrandMark } from "@/components/brand-mark";
+import { MobileNav } from "@/components/shared/mobile-nav";
 import { requireStaff } from "@/lib/auth/session";
 
 export default function PosLayout({
@@ -28,7 +29,18 @@ async function PosShell({ children }: { children: React.ReactNode }) {
       <header className="flex items-center justify-between gap-4 border-b border-border bg-card px-4 py-3">
         <BrandMark size={36} tagline />
 
-        <div className="flex items-center gap-3">
+        <MobileNav
+          label="Till navigation"
+          staffName={staff.name}
+          staffRole={staff.role}
+          items={[
+            { href: "/pos", label: "Till" },
+            "orders",
+            ...(staff.role === "manager" ? [{ href: "/manager", label: "Manager" }] : []),
+          ]}
+        />
+
+        <div className="flex items-center gap-3 max-md:hidden">
           <Link
             href="/pos"
             className="h-9 rounded-lg border border-border bg-card px-3 text-sm leading-9 font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -56,7 +68,9 @@ async function PosShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <div className="border-b border-border bg-card px-4 py-2 print:hidden">
+      {/* Below md this status moves into the menu panel; it stays mounted
+          because it owns the tab's Realtime connection and order alerts. */}
+      <div className="border-b border-border bg-card px-4 py-2 max-md:hidden print:hidden">
         <WebOrderNotifications />
       </div>
 

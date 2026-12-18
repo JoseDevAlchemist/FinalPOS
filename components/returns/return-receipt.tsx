@@ -6,6 +6,7 @@ import { formatKes } from "@/lib/currency";
 import { formatEatDateTime } from "@/lib/time";
 import { printReceipt } from "@/lib/print-receipt";
 import type { ReturnReceipt } from "@/lib/validation/returns";
+import { phoneActions, phoneFullScreen } from "@/components/ui/dialog-styles";
 
 export function ReturnReceiptModal({ receipt, onClose }: { receipt: ReturnReceipt; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -19,10 +20,10 @@ export function ReturnReceiptModal({ receipt, onClose }: { receipt: ReturnReceip
   }, []);
   return createPortal(<div className="print-root">
     <dialog ref={dialog} role="dialog" onCancel={onClose} aria-label="Return receipt"
-      className="fixed inset-0 m-auto max-h-[90dvh] w-full max-w-md overflow-auto rounded-2xl border border-border bg-card p-4 text-foreground shadow-card-lift backdrop:bg-foreground/40">
+      className={`fixed inset-0 m-auto max-h-[90dvh] w-full max-w-md overflow-auto rounded-2xl border border-border bg-card p-4 text-foreground shadow-card-lift backdrop:bg-foreground/40 ${phoneFullScreen}`}>
       <header className="no-print mb-3 flex items-center justify-between gap-3">
         <h2 className="font-serif text-xl font-semibold select-none">Return Receipt</h2>
-        <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent">Close return receipt</button>
+        <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-sm pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-accent">Close return receipt</button>
       </header>
       <article id="return-receipt-print-area" className="receipt-paper mx-auto w-[80mm] bg-white px-3 py-4 font-mono text-xs text-black">
         <h3 className="text-center text-base font-bold">PEDIGREE LEATHER</h3>
@@ -41,7 +42,7 @@ export function ReturnReceiptModal({ receipt, onClose }: { receipt: ReturnReceip
         <p className="mt-3">Refund recorded for manual settlement.</p>
         <p className="mt-3 break-all text-[9px]">Return ID: {receipt.id}<br />Sale ID: {receipt.sale_id}</p>
       </article>
-      <button ref={print} type="button" onClick={() => printReceipt("return-receipt-print-area")} className="no-print mt-4 h-11 w-full rounded-lg bg-primary font-semibold text-cream focus-visible:outline-2 focus-visible:outline-accent">Print return receipt</button>
+      <div className={`no-print mt-4 ${phoneActions}`}><button ref={print} type="button" onClick={() => printReceipt("return-receipt-print-area")} className="h-11 w-full rounded-lg bg-primary font-semibold text-cream focus-visible:outline-2 focus-visible:outline-accent">Print return receipt</button></div>
     </dialog>
   </div>, document.body);
 }

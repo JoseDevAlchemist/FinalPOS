@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
 import { ReturnReceiptModal } from "@/components/returns/return-receipt";
 import { inputClass, primaryButtonClass } from "@/components/manager/form-styles";
+import { phoneActions, phoneFill } from "@/components/ui/dialog-styles";
 import { formatKes } from "@/lib/currency";
 import { processReturnWithPin } from "@/lib/returns/pin-actions";
 import { processReturn } from "@/lib/returns/actions";
 import { refundForQuantity } from "@/lib/returns/refund";
 import { returnRequestSchema, type ReturnSale, type ReturnRequest, type ReturnReceipt } from "@/lib/validation/returns";
 
-export function ReturnForm({ sale, requirePin = false, onLockChange }: { sale: ReturnSale; requirePin?: boolean; onLockChange?: (locked: boolean) => void }) {
+/** `pinActions`: inside a full-screen phone dialog, pin the submit button to the bottom. */
+export function ReturnForm({ sale, requirePin = false, onLockChange, pinActions = false }: { sale: ReturnSale; requirePin?: boolean; onLockChange?: (locked: boolean) => void; pinActions?: boolean }) {
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -71,7 +73,7 @@ export function ReturnForm({ sale, requirePin = false, onLockChange }: { sale: R
   }
 
   return <>
-    <form onSubmit={submit} className="space-y-5">
+    <form onSubmit={submit} className={`space-y-5 ${pinActions ? phoneFill : ""}`}>
       <fieldset disabled={pending || uncertain || Boolean(complete)} className="space-y-4">
         <legend className="mb-3 font-semibold">Items to return</legend>
         {sale.items.map((item) => {
@@ -83,7 +85,7 @@ export function ReturnForm({ sale, requirePin = false, onLockChange }: { sale: R
               {!item.color_id ? <p className="text-sm text-danger">Original colour missing; inventory review required.</p> : null}
             </div>
             <label className="w-32 text-sm font-semibold">Return quantity for {item.name} {item.color_name ?? ""} {item.size_system} {item.size_label}
-              <input type="number" min={0} max={Math.min(1000, available)} step={1} value={quantities[item.id] ?? "0"}
+              <input type="number" inputMode="numeric" min={0} max={Math.min(1000, available)} step={1} value={quantities[item.id] ?? "0"}
                 disabled={available === 0 || !item.color_id} onChange={(event) => setQuantities((current) => ({ ...current, [item.id]: event.target.value }))}
                 className={inputClass} />
             </label>
@@ -102,6 +104,7 @@ export function ReturnForm({ sale, requirePin = false, onLockChange }: { sale: R
       <p className="text-sm text-muted">Refunds use original paid amounts after discounts. This records the refund and restocks the selected items; arrange the money separately.</p>
       {!remaining ? <p role="status" className="text-sm text-muted">No items remain available to return.</p> : null}
       {error ? <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-foreground">{error}</p> : null}
+      <div className={pinActions ? phoneActions : undefined}>
       {complete ? <div className="space-y-3">
         <p role="status" className="text-sm font-semibold">Return recorded. Refund due: {formatKes(complete.refund_amount)}.</p>
         <div className="flex flex-wrap gap-3">
@@ -114,6 +117,7 @@ export function ReturnForm({ sale, requirePin = false, onLockChange }: { sale: R
       </div> : <button type="submit" disabled={pending || (!remaining && !uncertain)} className={primaryButtonClass}>
         {pending ? "Recording…" : uncertain ? "Retry same return" : "Authorize return & record refund"}
       </button>}
+      </div>
     </form>
     {complete && showReceipt ? <ReturnReceiptModal receipt={complete} onClose={() => setShowReceipt(false)} /> : null}
   </>;

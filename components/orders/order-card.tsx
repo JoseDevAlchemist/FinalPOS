@@ -39,7 +39,7 @@ export function OrderCard({ order, role, now, busy, onAdvance, onCancel, onPrint
   const phoneHref = order.customer_phone ? `tel:${order.customer_phone.replace(/[^+\d]/g, "")}` : null;
 
   return (
-    <li className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-card">
+    <li className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-card">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="font-mono text-base font-semibold text-foreground">{order.order_number}</h3>
@@ -59,7 +59,7 @@ export function OrderCard({ order, role, now, busy, onAdvance, onCancel, onPrint
         {phoneHref && order.customer_phone ? (
           <a
             href={phoneHref}
-            className="inline-flex w-fit items-center gap-1.5 rounded text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded text-primary md:min-h-0 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <Phone aria-hidden="true" className="size-3.5" />
             {order.customer_phone}
@@ -152,7 +152,8 @@ export function OrderCard({ order, role, now, busy, onAdvance, onCancel, onPrint
               type="button"
               disabled={busy}
               onClick={() => onAdvance(order, next)}
-              className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-cream transition-colors hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60"
+              // Below md the status step is the card's last, full-width row.
+              className="h-10 rounded-lg bg-primary px-4 max-md:order-last max-md:h-11 max-md:w-full text-sm font-semibold text-cream transition-colors hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60"
             >
               {actionLabel(next, method)}
             </button>
@@ -160,7 +161,7 @@ export function OrderCard({ order, role, now, busy, onAdvance, onCancel, onPrint
           <button
             type="button"
             onClick={() => onPrint(order)}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground pointer-coarse:h-11 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <Printer aria-hidden="true" className="size-4" />
             Packing slip
@@ -170,7 +171,7 @@ export function OrderCard({ order, role, now, busy, onAdvance, onCancel, onPrint
               type="button"
               disabled={busy}
               onClick={() => { setReason(""); setConfirming(true); }}
-              className="ml-auto h-10 rounded-lg px-3 text-sm font-semibold text-danger hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+              className="ml-auto h-10 rounded-lg px-3 pointer-coarse:h-11 text-sm font-semibold text-danger hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
             >
               Cancel…
             </button>

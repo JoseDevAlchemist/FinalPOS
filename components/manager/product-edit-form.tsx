@@ -137,7 +137,7 @@ export function ProductEditForm({ product, categories, exchangeRate, supportsOve
   return (
     <form onSubmit={submit} className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-28">
       <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-6">
-        <section className="rounded-2xl border border-border bg-card p-6 shadow-card">
+        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-card">
           <h2 className="font-serif text-xl font-semibold text-foreground">
             Product details
           </h2>
@@ -216,7 +216,7 @@ export function ProductEditForm({ product, categories, exchangeRate, supportsOve
           ) : null}
         </section>
 
-        <section className="rounded-2xl border border-border bg-card p-6 shadow-card">
+        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-card">
           <h2 className="font-serif text-xl font-semibold text-foreground">
             Visibility
           </h2>
@@ -258,7 +258,7 @@ export function ProductEditForm({ product, categories, exchangeRate, supportsOve
           </div>
         </section>
 
-        <section className="rounded-2xl border border-border bg-card p-6 shadow-card">
+        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-card">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="font-serif text-xl font-semibold text-foreground">
@@ -347,7 +347,7 @@ export function ProductEditForm({ product, categories, exchangeRate, supportsOve
         </section>
       </fieldset>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur">
         {catalogue.error ? (
           <p role="alert" className="mx-auto mb-2 max-w-5xl rounded-lg bg-danger-soft p-2 text-sm text-foreground">
             {catalogue.error}

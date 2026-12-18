@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Phone-width screens only. Unlike `max-sm:`, it never matches print media,
+   so dialog layouts for phones cannot leak into 80 mm receipt printing (an
+   80 mm page is narrower than the sm breakpoint). */
+@custom-variant phone (@media screen and (width < 40rem));
+
 /* ---------------------------------------------------------------------------
    Pedigree POS 2.0 design tokens.
 
@@ -107,6 +112,63 @@ body {
   -ms-overflow-style: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Phones and tablets.
+
+   Screen-only: none of this applies to receipt, packing-slip or label printing.
+   --------------------------------------------------------------------------- */
+
+@media screen {
+  /* No page may scroll sideways. Wide content (tables) scrolls inside its own
+     container instead. `clip`, unlike `hidden`, creates no scroll container,
+     so `position: sticky` keeps working. */
+  html,
+  body {
+    overflow-x: clip;
+  }
+}
+
+/* iPhone Safari zooms into any focused field under 16px and does not zoom
+   back out. Unlayered, so it beats the `text-sm` utilities, and only on
+   touch screens, so desktop fields keep their size. */
+@media screen and (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* While the till's cart bar is on screen, toasts rise above it. */
+@media screen and (max-width: 63.999rem) {
+  body:has([data-cart-bar]) [data-toast-region] {
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Bottom sheet and slide-in menu entrances. Skipped for reduced motion. */
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+@keyframes panel-in {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+
+@utility sheet-up {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@utility panel-in {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: panel-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 

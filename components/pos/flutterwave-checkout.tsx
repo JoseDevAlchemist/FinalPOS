@@ -6,6 +6,7 @@ import { cancelPreparedCard, markCardOpened, prepareCardPayment, readOpenCardPay
 import { cardCustomerSchema, type CardPayment } from "@/lib/validation/flutterwave";
 import { saleRecordSchema, type SaleRecord, type cashSaleSchema } from "@/lib/validation/sales";
 import { formatKes } from "@/lib/currency";
+import { phoneActions, phoneFill } from "@/components/ui/dialog-styles";
 
 interface HostedConfig {
   public_key: string; tx_ref: string; amount: number; currency: "KES"; payment_options: "card";
@@ -137,13 +138,13 @@ export function FlutterwaveCheckout({ active, total, getCartItems, onLockChange,
     });
   }
   const input = "h-11 w-full rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent";
-  return <div hidden={!active} className="mt-4 space-y-3">
+  return <div hidden={!active} className={`mt-4 space-y-3 ${phoneFill}`}>
     <p className="text-sm text-muted">Enter contact details below. Card details are entered only in Flutterwave’s secure window.</p>
     <label className="block space-y-2 text-sm font-semibold">Card customer email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={processing || Boolean(payment && payment.status !== "prepared")} className={input} /></label>
     <label className="block space-y-2 text-sm font-semibold">Card customer phone<input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} disabled={processing || Boolean(payment && payment.status !== "prepared")} className={input} /></label>
     {payment ? <p className="break-words text-sm text-muted">Saved card payment: {formatKes(payment.amount)} · {payment.tx_ref}</p> : null}
     {processing ? <p role="status" className="text-sm font-semibold">Processing Card...</p> : null}
-    {(!payment || payment.status === "prepared") ? <button type="button" disabled={pending || processing || !process.env.NEXT_PUBLIC_FLW_PUBLIC_KEY} onClick={pay} className="h-11 w-full rounded-lg bg-primary px-4 font-semibold text-cream focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">{processing ? "Processing Card..." : uncertainPreparation ? "Recover card checkout" : "Pay with Card"}</button> : null}
+    {(!payment || payment.status === "prepared") ? <div className={`${phoneActions} phone:order-last`}><button type="button" disabled={pending || processing || !process.env.NEXT_PUBLIC_FLW_PUBLIC_KEY} onClick={pay} className="h-11 w-full rounded-lg bg-primary px-4 font-semibold text-cream focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">{processing ? "Processing Card..." : uncertainPreparation ? "Recover card checkout" : "Pay with Card"}</button></div> : null}
     {!process.env.NEXT_PUBLIC_FLW_PUBLIC_KEY ? <p className="text-sm text-muted">Card payments are not configured.</p> : null}
     {payment ? <button type="button" disabled={pending || processing || payment.status === "prepared"} onClick={() => {
       if (busy.current) return; busy.current = true; setProcessing(true); onBusyChange(true);

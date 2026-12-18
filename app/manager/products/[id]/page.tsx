@@ -24,7 +24,7 @@ export default async function EditProductPage({
   if (!product) notFound();
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-10">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
@@ -54,7 +54,7 @@ export default async function EditProductPage({
         ) : null}
       </header>
 
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card p-6 shadow-card" aria-label="Product inventory">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-card" aria-label="Product inventory">
         <div>
           <h2 className="font-serif text-xl font-semibold">Stock quantity</h2>
           <p className="mt-1 text-sm text-muted">{productTotalStock(product)} units across all colours. Adjust stock with a reason to keep inventory history.</p>

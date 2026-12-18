@@ -136,7 +136,7 @@ export function OrdersBoard({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Order status" className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
+        <div role="tablist" aria-label="Order status" className="flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-card p-1 max-md:flex-nowrap max-md:overflow-x-auto max-md:scrollbar-none">
           {TABS.map(({ id, label }) => (
             <button
               key={id}
@@ -146,7 +146,7 @@ export function OrdersBoard({
               aria-selected={tab === id}
               aria-controls="orders-panel"
               onClick={() => setTab(id)}
-              className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold whitespace-nowrap pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 tab === id ? "bg-primary text-cream" : "text-muted hover:bg-primary/10 hover:text-foreground"
               }`}
             >
@@ -159,7 +159,7 @@ export function OrdersBoard({
         <button
           type="button"
           onClick={() => { void reload(); }}
-          className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-foreground pointer-coarse:h-11 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <RefreshCw aria-hidden="true" className={`size-4 ${loadState === "loading" ? "motion-safe:animate-spin" : ""}`} />
           Refresh

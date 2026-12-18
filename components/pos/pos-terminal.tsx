@@ -18,6 +18,7 @@ import { DocumentDialog } from "@/components/digital/document-dialog";
 import { CheckoutDialog } from "@/components/pos/checkout-dialog";
 import { ProductVisual } from "@/components/pos/product-visual";
 import { ReceiptModal } from "@/components/receipts/receipt-modal";
+import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useCustomerDisplay } from "@/hooks/use-customer-display";
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner";
@@ -44,6 +45,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
   const [cashTendered, setCashTendered] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<SaleRecord | null>(null);
@@ -228,15 +230,118 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
   }
 
 
+  const itemCount = cart.reduce((totalItems, line) => totalItems + line.quantity, 0);
+
+  // Leaving phone width with the sheet open would strand it over the sidebar.
+  useEffect(() => {
+    if (!cartOpen) return;
+    const wide = window.matchMedia("(min-width: 64rem)");
+    const close = () => { if (wide.matches) setCartOpen(false); };
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, [cartOpen]);
+
+  /* The cart's lines and summary, shown in the desktop sidebar and, below lg,
+     in the bottom sheet. Only one is ever on screen. */
+  const lockedNote = paymentLocked
+    ? <p role="status" className="mt-3 text-sm text-muted">A payment is awaiting confirmation. Open Resolve payment to check its status.</p>
+    : null;
+  const cartLines = cart.length === 0 ? (
+    <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-sm leading-6 text-muted">
+      Scan a barcode or add a product to start a sale.
+    </p>
+  ) : (
+    <ul className="mt-4 flex flex-col gap-3">
+      {cart.map((line) => {
+        const product = byId.get(line.productId);
+        if (!product) return null;
+        const color = product.colors.find((entry) => entry.id === line.colorId);
+        const size = color?.sizes.find((entry) => entry.id === line.sizeId);
+        const variant = [color?.name ?? "Colour unavailable", size && `${size.system} ${size.label}`].filter(Boolean).join(" · ");
+        const price = priceAfterDiscount(product.basePrice, product.discountPercent);
+
+        return (
+          <li key={cartLineKey(line)} className="rounded-xl border border-border bg-background p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-foreground">{product.name}</p>
+                <p className="mt-0.5 text-xs text-muted">{variant} · {formatKes(price)} each</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuantity(line, 0)}
+                aria-label={`Remove ${product.name} — ${variant}`}
+                className="shrink-0 rounded-md p-1 text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:grid pointer-coarse:size-11 pointer-coarse:place-items-center"
+              >
+                <Trash2 aria-hidden="true" className="size-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <div className="inline-flex items-center rounded-lg border border-border bg-card">
+                <button
+                  type="button"
+                  onClick={() => setQuantity(line, line.quantity - 1)}
+                  aria-label={`Decrease ${product.name} — ${variant}`}
+                  className="grid size-8 place-items-center text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:size-11"
+                >
+                  <Minus aria-hidden="true" className="size-4" />
+                </button>
+                <span className="w-8 text-center text-sm font-semibold text-foreground tabular-nums">
+                  {line.quantity}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuantity(line, line.quantity + 1)}
+                  aria-label={`Increase ${product.name} — ${variant}`}
+                  className="grid size-8 place-items-center text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:size-11"
+                >
+                  <Plus aria-hidden="true" className="size-4" />
+                </button>
+              </div>
+              <p className="text-sm font-semibold text-foreground">
+                {formatKes(price * line.quantity)}
+              </p>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const cartSummary = (
+    <>
+      <div className="flex items-center justify-between text-sm">
+        <span className="font-semibold text-muted">Subtotal</span>
+        <span className="text-xl font-semibold text-foreground">{formatKes(subtotal)}</span>
+      </div>
+      <div className="mt-2 flex justify-between font-semibold text-foreground"><span>Total</span><span>{formatKes(total)}</span></div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" disabled={submitting || paymentLocked} onClick={() => { setCartOpen(false); setReturnOpen(true); }} className="h-10 flex-1 rounded-lg border border-border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 pointer-coarse:h-11">Return</button>
+        <button type="button" disabled={!cart.length || submitting || paymentLocked} onClick={() => { setCartOpen(false); setQuoteOpen(true); }} className="h-10 flex-1 rounded-lg border border-primary px-3 text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 pointer-coarse:h-11">Create Quote</button>
+      </div>
+      <button
+        type="button"
+        disabled={cart.length === 0 && !paymentLocked}
+        onClick={() => { setCartOpen(false); setCheckoutOpen(true); }}
+        className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-cream transition-colors hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:h-12"
+      >
+        {paymentLocked ? "Resolve payment" : `Charge ${formatKes(total)}`}
+      </button>
+    </>
+  );
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+    // Below lg the cart lives in a bottom bar and sheet; the bottom padding
+    // keeps the last products clear of that bar and the home indicator.
+    <div className="grid gap-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_360px] lg:pb-0">
       <section className="flex min-w-0 flex-col gap-4">
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-card">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="z-20 rounded-2xl border border-border bg-card p-3 shadow-card max-lg:sticky max-lg:top-[env(safe-area-inset-top)] sm:p-4">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <button type="button" onClick={() => void connectDisplay()} disabled={displayStatus !== "disconnected"}
-              className="inline-flex h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60">
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 max-sm:w-11 max-sm:px-0">
               <Monitor aria-hidden="true" className="size-4" />
-              {displayStatus === "connected" ? "Display connected" : displayStatus === "connecting" ? "Connecting…" : "Connect Display"}
+              <span className="max-sm:sr-only">{displayStatus === "connected" ? "Display connected" : displayStatus === "connecting" ? "Connecting…" : "Connect Display"}</span>
             </button>
             <span role="status" className="sr-only">Customer display {displayStatus}</span>
             <div className="relative min-w-0 flex-1">
@@ -266,17 +371,17 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
 
           <form id="pos-search-form" onSubmit={submitSearch} />
 
-          <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-muted">
+          <div className="mt-3 hidden items-center gap-2 text-xs font-semibold text-muted sm:flex">
             <ScanBarcode aria-hidden="true" className="size-4" />
             Scanner ready — scan anywhere outside the search field.
           </div>
         </div>
 
-        <div className="flex gap-2" aria-label="Product categories">
+        <div className="flex gap-2 max-lg:-my-1 max-lg:overflow-x-auto max-lg:scrollbar-none max-lg:p-1" aria-label="Product categories">
           {[["all", "All products"], ...PRODUCT_CATEGORIES.map((entry) => [entry, categoryLabel(entry)])].map(([value, label]) => (
             <button key={value} type="button" aria-pressed={category === value}
               onClick={() => setCategory(value)}
-              className="rounded-full border border-border bg-card px-4 py-2 text-sm text-foreground aria-pressed:bg-primary aria-pressed:text-cream focus-visible:outline-2 focus-visible:outline-accent">
+              className="shrink-0 rounded-full border border-border bg-card px-4 py-2 text-sm whitespace-nowrap text-foreground pointer-coarse:min-h-11 aria-pressed:bg-primary aria-pressed:text-cream focus-visible:outline-2 focus-visible:outline-accent">
               {label}
             </button>
           ))}
@@ -292,7 +397,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
             </p>
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
             {filtered.map((product) => {
               const selectedColor = selectedProductColor(product, selectedColors[product.id]);
               const sized = product.stockTrackingMode === "size";
@@ -304,17 +409,17 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
               return (
                 <article
                   key={product.id}
-                  className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-card"
+                  className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-3 shadow-card sm:gap-3 sm:p-4"
                 >
-                  <div className="flex gap-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
                     <ProductVisual name={product.name} colorName={selectedColor?.name}
-                      colorHex={selectedColor?.hex} imageUrl={image} />
+                      colorHex={selectedColor?.hex} imageUrl={image} className="size-16 sm:size-20" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <h2 className="truncate font-semibold text-foreground">
                           {product.name}
                         </h2>
-                        <span className="rounded-full bg-well px-2 py-0.5 text-[0.6rem] font-semibold tracking-wide text-muted uppercase">
+                        <span className="rounded-full bg-well px-2 py-0.5 text-[0.6rem] font-semibold tracking-wide text-muted uppercase max-sm:hidden">
                           {product.category}
                         </span>
                       </div>
@@ -365,7 +470,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
                         const value = event.target.value;
                         setSelectedSizes((current) => ({ ...current, [selectedColor.id]: value }));
                       }}
-                      className="h-10 rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent">
+                      className="h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent sm:h-10">
                       <option value="">Choose a size</option>
                       {selectedColor.sizes.filter((size) => !size.archived).map((size) => (
                         <option key={size.id} value={size.id}>{size.system} {size.label} · {size.stockQuantity} in stock</option>
@@ -376,7 +481,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
                     type="button"
                     onClick={() => addToCart(product)}
                     disabled={stock <= 0 || paymentLocked}
-                    className="mt-auto inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-cream transition-colors hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
+                    className="mt-auto inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-2 text-sm sm:h-10 sm:px-4 font-semibold text-cream transition-colors hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Plus aria-hidden="true" className="size-4" />
                     Add to cart
@@ -388,99 +493,47 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
         )}
       </section>
 
-      <aside className="h-fit rounded-2xl border border-border bg-card p-4 shadow-card lg:sticky lg:top-4">
+      <aside className="hidden h-fit rounded-2xl border border-border bg-card p-4 shadow-card lg:sticky lg:top-4 lg:block">
         <div className="flex items-center gap-2">
           <ShoppingBag aria-hidden="true" className="size-5 text-primary" />
           <h2 className="font-serif text-xl font-semibold text-foreground">Cart</h2>
           <span className="ml-auto rounded-full bg-well px-2 py-0.5 text-xs font-semibold text-muted">
-            {cart.reduce((totalItems, line) => totalItems + line.quantity, 0)} items
+            {itemCount} items
           </span>
         </div>
+        {cartLines}
+        {lockedNote}
+        <div className="mt-4 border-t border-border pt-4">{cartSummary}</div>
+      </aside>
 
-        {cart.length === 0 ? (
-          <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-sm leading-6 text-muted">
-            Scan a barcode or add a product to start a sale.
-          </p>
-        ) : (
-          <ul className="mt-4 flex flex-col gap-3">
-            {cart.map((line) => {
-              const product = byId.get(line.productId);
-              if (!product) return null;
-              const color = product.colors.find((entry) => entry.id === line.colorId);
-              const size = color?.sizes.find((entry) => entry.id === line.sizeId);
-              const variant = [color?.name ?? "Colour unavailable", size && `${size.system} ${size.label}`].filter(Boolean).join(" · ");
-              const price = priceAfterDiscount(product.basePrice, product.discountPercent);
-
-              return (
-                <li key={cartLineKey(line)} className="rounded-xl border border-border bg-background p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-foreground">{product.name}</p>
-                      <p className="mt-0.5 text-xs text-muted">{variant} · {formatKes(price)} each</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setQuantity(line, 0)}
-                      aria-label={`Remove ${product.name} — ${variant}`}
-                      className="rounded-md p-1 text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    >
-                      <Trash2 aria-hidden="true" className="size-4" />
-                    </button>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center rounded-lg border border-border bg-card">
-                      <button
-                        type="button"
-                        onClick={() => setQuantity(line, line.quantity - 1)}
-                        aria-label={`Decrease ${product.name} — ${variant}`}
-                        className="grid size-8 place-items-center text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                      >
-                        <Minus aria-hidden="true" className="size-4" />
-                      </button>
-                      <span className="w-8 text-center text-sm font-semibold text-foreground">
-                        {line.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setQuantity(line, line.quantity + 1)}
-                        aria-label={`Increase ${product.name} — ${variant}`}
-                        className="grid size-8 place-items-center text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                      >
-                        <Plus aria-hidden="true" className="size-4" />
-                      </button>
-                    </div>
-                    <p className="text-sm font-semibold text-foreground">
-                      {formatKes(price * line.quantity)}
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {paymentLocked ? <p role="status" className="mt-3 text-sm text-muted">A payment is awaiting confirmation. Open Resolve payment to check its status.</p> : null}
-        <div className="mt-4 border-t border-border pt-4">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-semibold text-muted">Subtotal</span>
-            <span className="text-xl font-semibold text-foreground">{formatKes(subtotal)}</span>
-          </div>
-          <div className="mt-2 flex justify-between font-semibold text-foreground"><span>Total</span><span>{formatKes(total)}</span></div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" disabled={submitting || paymentLocked} onClick={() => setReturnOpen(true)} className="h-10 flex-1 rounded-lg border border-border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">Return</button>
-            <button type="button" disabled={!cart.length || submitting || paymentLocked} onClick={() => setQuoteOpen(true)} className="h-10 flex-1 rounded-lg border border-primary px-3 text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">Create Quote</button>
+      <div data-cart-bar className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-overlay lg:hidden print:hidden">
+        <div className="mx-auto flex max-w-7xl items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-muted">
+              {itemCount} {itemCount === 1 ? "item" : "items"}
+              {paymentLocked ? " · payment awaiting confirmation" : ""}
+            </p>
+            <p className="text-lg font-semibold text-foreground tabular-nums">{formatKes(total)}</p>
           </div>
           <button
             type="button"
-            disabled={cart.length === 0 && !paymentLocked}
-            onClick={() => setCheckoutOpen(true)}
-            className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-cream transition-colors hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+            aria-haspopup="dialog"
+            onClick={() => setCartOpen(true)}
+            className="inline-flex h-12 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-cream hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            {paymentLocked ? "Resolve payment" : `Charge ${formatKes(total)}`}
+            <ShoppingBag aria-hidden="true" className="size-4" />
+            View cart
           </button>
         </div>
-      </aside>
+      </div>
+
+      {cartOpen ? (
+        <Sheet open onClose={() => setCartOpen(false)} closeLabel="Close cart"
+          title={<>Cart <span className="ml-1 align-middle font-sans text-sm font-semibold text-muted">{itemCount} {itemCount === 1 ? "item" : "items"}</span></>}
+          footer={cartSummary}>
+          <div className="-mt-4">{cartLines}{lockedNote}</div>
+        </Sheet>
+      ) : null}
 
       <CheckoutDialog cardEnabled={cardEnabled} open={checkoutOpen} total={total} subtotal={subtotal}
         cashTendered={cashTendered} onCashChange={setCashTendered} submitting={submitting}

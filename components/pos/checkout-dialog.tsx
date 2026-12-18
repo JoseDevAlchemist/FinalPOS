@@ -8,6 +8,7 @@ import { prepareMpesaSaleAction, cancelMpesaDraftAction } from "@/lib/mpesa/acti
 import { paymentStatusSchema, type PaymentStatus } from "@/lib/validation/mpesa";
 import { saleRecordSchema, type SaleRecord, type cashSaleSchema } from "@/lib/validation/sales";
 import { FlutterwaveCheckout } from "@/components/pos/flutterwave-checkout";
+import { phoneActions, phoneFill, phoneFullScreen } from "@/components/ui/dialog-styles";
 import { useToast } from "@/components/ui/toast";
 
 type CartItems = z.infer<typeof cashSaleSchema>["cart_items"];
@@ -131,8 +132,8 @@ export function CheckoutDialog({ cardEnabled, open, total, subtotal, cashTendere
   const inputClass = "h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
   const buttonClass = "h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-cream hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50";
   return <dialog ref={dialog} onCancel={(event) => { if (submitting || dispatching || cardBusy) event.preventDefault(); else onClose(); }} aria-label="Checkout"
-    className="fixed inset-0 m-auto max-h-[90dvh] w-full max-w-lg overflow-auto rounded-2xl border border-border bg-card p-5 text-foreground shadow-card-lift backdrop:bg-black/50">
-    <header className="flex items-center justify-between"><h2 className="font-serif text-xl font-semibold">Checkout</h2><button type="button" disabled={submitting || dispatching || cardBusy} onClick={onClose} aria-label="Close checkout" className="rounded p-2 focus-visible:outline-2 focus-visible:outline-accent"><X aria-hidden="true" className="size-5" /></button></header>
+    className={`fixed inset-0 m-auto max-h-[90dvh] w-full max-w-lg overflow-auto rounded-2xl border border-border bg-card p-5 text-foreground shadow-card-lift backdrop:bg-black/50 ${phoneFullScreen}`}>
+    <header className="flex items-center justify-between"><h2 className="font-serif text-xl font-semibold">Checkout</h2><button type="button" disabled={submitting || dispatching || cardBusy} onClick={onClose} aria-label="Close checkout" className="rounded p-2 pointer-coarse:p-3 focus-visible:outline-2 focus-visible:outline-accent"><X aria-hidden="true" className="size-5" /></button></header>
     <div className={`mt-4 grid gap-2 ${cardEnabled ? "grid-cols-3" : "grid-cols-2"}`} role="group" aria-label="Payment method">
       <button type="button" aria-pressed={tab === "cash"} disabled={submitting || switching || cardLocked} onClick={chooseCash} className="flex h-12 items-center justify-center gap-2 rounded-lg border border-border aria-pressed:border-primary aria-pressed:bg-primary/10 focus-visible:outline-2 focus-visible:outline-accent"><Banknote aria-hidden="true" className="size-4" />Cash</button>
       <button type="button" aria-pressed={tab === "mpesa"} disabled={submitting || switching || cardLocked} onClick={() => setTab("mpesa")} className="flex h-12 items-center justify-center gap-2 rounded-lg border border-border aria-pressed:border-primary aria-pressed:bg-primary/10 focus-visible:outline-2 focus-visible:outline-accent"><Smartphone aria-hidden="true" className="size-4" />M-Pesa</button>
@@ -144,13 +145,13 @@ export function CheckoutDialog({ cardEnabled, open, total, subtotal, cashTendere
       }} className="flex h-12 items-center justify-center gap-2 rounded-lg border border-border aria-pressed:border-primary aria-pressed:bg-primary/10 focus-visible:outline-2 focus-visible:outline-accent"><CreditCard aria-hidden="true" className="size-4" />Card</button> : null}
     </div>
     <div className="mt-4 space-y-3 rounded-xl border border-border bg-background p-4 text-sm"><div className="flex justify-between"><span className="text-muted">Subtotal</span><span>{formatKes(subtotal)}</span></div><div className="flex justify-between border-t border-border pt-2 font-semibold"><span>Total</span><span>{formatKes(total)}</span></div></div>
-    {tab === "cash" ? <div className="mt-4 space-y-3">
-      <label className="block space-y-2 text-sm font-semibold">Cash tendered<input type="number" min={0} step={1} value={cashTendered} onChange={(event) => onCashChange(event.target.value)} className={inputClass} /></label>
+    {tab === "cash" ? <div className={`mt-4 space-y-3 ${phoneFill}`}>
+      <label className="block space-y-2 text-sm font-semibold">Cash tendered<input type="number" inputMode="numeric" min={0} step={1} value={cashTendered} onChange={(event) => onCashChange(event.target.value)} className={inputClass} /></label>
       <p className="text-sm text-muted">Change: <span className="font-semibold text-foreground">{formatKes(changeDue)}</span></p>
-      <button type="button" onClick={onCashConfirm} disabled={cardLocked || locked || submitting || cashTendered === "" || !Number.isSafeInteger(Number(cashTendered)) || Number(cashTendered) < total} className={`${buttonClass} flex w-full items-center justify-center gap-2`}>{submitting ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}{submitting ? "Confirming…" : "Complete sale"}</button>
-    </div> : tab === "mpesa" ? <div className="mt-4 space-y-3">
+      <div className={phoneActions}><button type="button" onClick={onCashConfirm} disabled={cardLocked || locked || submitting || cashTendered === "" || !Number.isSafeInteger(Number(cashTendered)) || Number(cashTendered) < total} className={`${buttonClass} flex w-full items-center justify-center gap-2`}>{submitting ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}{submitting ? "Confirming…" : "Complete sale"}</button></div>
+    </div> : tab === "mpesa" ? <div className={`mt-4 space-y-3 ${phoneFill}`}>
       <label className="block space-y-2 text-sm font-semibold">M-Pesa phone number<input type="tel" inputMode="tel" autoComplete="tel" placeholder="07… or 01…" value={phone} disabled={locked} onChange={(event) => setPhone(event.target.value)} className={inputClass} /></label>
-      <button type="button" onClick={() => void initiate()} disabled={locked || phone.trim().length < 9} className={`${buttonClass} w-full`}>{dispatching ? "Sending request…" : status === "failed" ? "Try again" : "Initiate Payment"}</button>
+      <div className={`${phoneActions} phone:order-last`}><button type="button" onClick={() => void initiate()} disabled={locked || phone.trim().length < 9} className={`${buttonClass} w-full`}>{dispatching ? "Sending request…" : status === "failed" ? "Try again" : "Initiate Payment"}</button></div>
       {locked ? <div role="status" aria-live="polite" className="rounded-xl border border-border bg-well p-3 text-sm">
         {timedOut || status === "reconciliation" || status === "manual_pending" ? "Payment needs reconciliation. Check status or save the receipt code; do not charge again until it is resolved." : "Waiting for customer to enter PIN..."}
       </div> : null}

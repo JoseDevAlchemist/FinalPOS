@@ -35,7 +35,10 @@ export const viewport: Viewport = {
   themeColor: "#5d4037",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  // Lets the till's bottom bar sit behind the iPhone home indicator; the bar
+  // pads itself with env(safe-area-inset-bottom). Field zoom is prevented by
+  // 16px inputs in globals.css, not by maximumScale, so pinch zoom still works.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

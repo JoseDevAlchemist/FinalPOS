@@ -106,7 +106,7 @@ export function QuickRestock({
       {open ? (
         <dialog ref={dialog} onCancel={(event) => { if (pending) event.preventDefault(); else close(); }}
           aria-labelledby={`restock-title-${productId}`}
-          className="fixed inset-0 m-auto max-h-[90dvh] w-full max-w-md overflow-auto rounded-2xl border border-border bg-card p-6 text-foreground shadow-overlay backdrop:bg-foreground/40">
+          className="fixed inset-0 m-auto max-h-[90dvh] w-full max-w-md overflow-auto rounded-2xl border border-border bg-card p-4 sm:p-6 text-foreground shadow-overlay backdrop:bg-foreground/40">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[0.65rem] font-semibold tracking-[0.2em] text-muted uppercase">
