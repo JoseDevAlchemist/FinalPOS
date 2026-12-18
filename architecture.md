@@ -62,8 +62,20 @@ later. This application does not.
 - A browser refresh restores history from the server, not from local storage.
 - Client-generated UUIDs provide idempotency, not offline durability.
 
-Permitted browser storage: non-financial preferences only (for example the last
-used VFD device id and UI layout). Never money, stock, roles or PIN hashes.
+Permitted browser storage: non-financial preferences only (for example the
+customer display type, its baud rate and the granted port's USB ids, kept per
+device in `localStorage`). Never money, stock, roles or PIN hashes.
+
+Supported browsers include **Chrome 109** (Windows 7 tills). `package.json`
+sets `browserslist` so SWC and Lightning CSS target it. Tailwind's theme
+colours are literal hex values rather than `var()` aliases, because Chrome 109
+has no `color-mix()`: with literals, opacity utilities such as `bg-primary/10`
+fall back to a translucent hex colour instead of the opaque one.
+
+Phone layout (below `lg` for the till, below `md` for navigation and tables)
+never changes the desktop layout. Modal dialogs go full screen on phones through
+the screen-only `phone:` variant, so 80 mm receipt printing (whose page is
+narrower than `sm`) is unaffected.
 
 ## 3. Authentication and authorization
 
@@ -201,6 +213,24 @@ path for money.
   amount, cash received/change, M-Pesa pending. Success is only shown after
   server confirmation.
 - A simulator is provided for development; write errors never block a sale.
+
+### 5.1a Numeric LED customer display (Web Serial)
+
+- `lib/customer-display-led8.ts` drives an 8-digit "PD-LED8" display directly
+  over Web Serial (no third-party library): 8N1 at 2400 baud (9600 optional).
+  Commands: `ESC @` initialise, `0x0C` clear, `ESC Q A <digits> CR` amount,
+  `ESC s n` lamps (`0` off, `1` price, `2` total, `3` received, `4` change).
+  Amounts are whole KES, capped at 99 999 999.
+- Same transport discipline as the text VFD: one write in flight, one
+  replaceable pending frame, disconnect detected from write errors and the
+  port's `disconnect` event; nothing ever blocks a sale.
+- Screens: a base (idle `0`, lamps off / running total / cash received while
+  typing) plus timed flashes (unit price 2 s on add or quantity change, change
+  due 10 s after a cash sale) that return to the current base.
+- The till's display button chooses the type and baud rate per device
+  (`lib/customer-display-settings.ts`, validated with Zod). On load the saved
+  display is reopened through `navigator.serial.getPorts()` without a prompt
+  when exactly one granted port matches the saved USB ids (a COM port has none).
 
 ### 5.2 Barcode scanner
 

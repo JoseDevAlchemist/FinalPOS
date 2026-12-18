@@ -84,6 +84,8 @@ in `AGENTS.md`.
 | VFD connect/reconnect/status | 6 | Not started |
 | VFD total, tender and payment messages | 6 | Not started |
 | VFD simulator | 6 | Not started |
+| Numeric 8-digit LED display (PD-LED8): price, total, received, change lamps | 6 | Implemented; byte-level and fake-port browser tests pass; physical device pending |
+| Display type and baud rate per device; silent reconnect to a granted port | 6 | Implemented; fake-port browser test passes |
 | Keyboard-wedge scanner integration | 6 | Not started |
 | Thermal print CSS and isolated print root | 3 / 6 | Browser/PDF verified; physical device pending |
 
@@ -126,6 +128,12 @@ Phase 6 requested VFD/scanner code is integrated. Connect Display, live total,
 empty-cart welcome and latest-wins frame serialization are implemented. The
 existing keyboard-wedge scanner remains integrated with input/modal exclusions.
 Simulated VFD checks passed; physical hardware acceptance remains pending.
+
+Phone layout (360–430 px): till with a bottom cart bar and cart sheet, a
+two-column product grid and a sticky search; full-screen checkout, return and
+receipt dialogs with pinned actions; a menu panel replacing the link rows;
+scrolling order tabs; stacked inventory cards. Desktop (`lg` and up) unchanged.
+Verified at 375 px in Chromium; not yet tried on a physical phone.
 
 
 ## Digital documents and cashier approval

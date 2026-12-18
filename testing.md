@@ -548,3 +548,52 @@ Lint and TypeScript passed; credentials were not changed or fully printed.
 
 OAuth diagnostics final gates: lint, TypeScript and webpack build all passed
 (30 page generations); ten C2B/registration tests passed.
+
+## 2026-12-18 — Phone layout and numeric LED display
+
+Environment: local Supabase (Podman), production build served by `next start`.
+The local database was behind the repository: `pnpm auth:link` linked the two
+seed staff, and the five unapplied local migrations were applied to the local
+stack. `20261118120000_pos_catalogue_multi_image.sql` fails under
+`supabase migration up` with `permission denied to set parameter
+"pos.catalogue_storage_origin"` (its function `SET` clause needs a superuser on
+this Postgres), so it and `20261118130000` were applied locally as
+`supabase_admin`. The same failure is likely on a hosted project and must be
+resolved before that migration ships.
+
+- `tests/e2e/mobile.spec.ts` (375×812, touch): 4 passed. No element on any POS
+  or manager page extends past the viewport outside its own scroll container;
+  the till grid has two columns, Add buttons ≥ 44 px, sticky search, a bottom bar
+  that never covers the last product, a cart sheet closing by Escape and X with
+  44×44 steppers, full-screen checkout with Complete sale pinned, 16 px numeric
+  cash field; the menu panel holds links, Orders, web-orders status and sign-out;
+  at 1280 px the sidebar cart and link row are unchanged. Swipe-to-close was not
+  exercised by automation.
+- Orders board at 375 px: the local stack has no storefront `orders` tables, so
+  the real `OrdersBoard` was server-rendered with three fixture orders and
+  measured in Chromium with the production CSS: tabs scroll inside their box
+  (44 px), cards 343 px wide, status button full width as the last row, phone
+  number is a `tel:` link, no overflow.
+- Inventory stacked cards checked with two real local movements (+1/−1).
+- Desktop regressions: `cash-sale.spec.ts` (5) and `returns.spec.ts` (1) passed,
+  including the 80 mm receipt check.
+- `tests/hardware/customer-display-led8.test.mjs`: 9 passed — exact bytes for
+  initialise, clear, 7100, 20950, every lamp, the 99 999 999 cap, plus the write
+  queue, disconnect and silent reconnect against a fake port.
+- `tests/e2e/customer-display-led8.spec.ts`: 1 passed. With a fake
+  `navigator.serial` recording bytes: silent reconnect at 2400 8N1, idle `0`,
+  unit price for 2 s then total, cash received while typing, change held 10 s
+  then idle after a real local cash sale, total during M-Pesa.
+- `tests/theme-colors.test.mjs`: 2 passed (literal theme colours match the
+  `--pedigree-*` primitives).
+- Chrome 109: static audit of the production build only. Client bundles contain
+  none of `toSorted`, `toReversed`, `toSpliced`, `Promise.withResolvers`,
+  `Object.groupBy`, `findLast`, `structuredClone`, `Intl.Segmenter`; every
+  `color-mix()`/`lab()` rule has a translucent hex fallback first. No Chrome 109
+  browser was run.
+- Unit suite: 44 tests, 42 pass; `tests/flutterwave/provider.test.mjs` and
+  `tests/mpesa/c2b.test.mjs` fail identically on unmodified `main`
+  (`server-only` import under Node).
+- Not verified: a physical phone, iOS Safari, the physical LED display or VFD,
+  Chrome 109 itself.
+

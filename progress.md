@@ -6,6 +6,40 @@ Statuses: **Not started**, **In progress**, **Implemented**, **Tested**,
 
 ## Current phase
 
+**2026-12-18 — Numeric LED customer display and Chrome 109.**
+
+- `lib/customer-display-led8.ts`: PD-LED8 8-digit display over Web Serial
+  (2400 8N1 default, 9600 optional), same one-in-flight / latest-frame queue and
+  disconnect handling as the text VFD. Idle 0 with lamps off; unit price 2 s on
+  add or quantity change, then the total; cash received while typing; change
+  for 10 s after a cash sale, then idle; total throughout M-Pesa or card.
+- The till's display button opens a per-device setting: Text display (2×20) or
+  Numeric LED (8-digit) and baud rate, in `localStorage`. The saved display is
+  reopened on load through `getPorts()` without a prompt. The text VFD gained
+  the same silent reconnect (by USB ids) and a disconnect.
+- Chrome 109: `browserslist` added; theme colours made literal so opacity
+  utilities have translucent fallbacks (previously every `bg-*/10` tint and
+  dialog backdrop would render opaque on Chrome 109, which lacks `color-mix()`).
+- Not verified on the physical display or in a real Chrome 109. See testing.md.
+
+**2026-12-18 — Phone layout (360–430 px).** Desktop (`lg`+) unchanged.
+
+- Till: bottom bar (items, total, View cart) with safe-area padding, cart as a
+  full-height bottom sheet (`components/ui/sheet.tsx`: native modal dialog,
+  Escape, X, drag-down), two-column grid, sticky search, 44 px targets on touch.
+- Checkout, return, receipt and return-receipt dialogs full screen with pinned
+  actions on phones (screen-only `phone:` variant; print styles untouched).
+- POS and manager navigation: menu button with the open-orders badge and a
+  slide-in panel holding links, web-orders status and sign-out. The Realtime
+  owner stays mounted once; the badge count is a shared store.
+- Orders: scrolling tabs, full-width status button, 44 px tap-to-call.
+  Inventory: stacked cards below `md`. Manager pages: tighter phone padding.
+- Viewport `viewport-fit=cover`; 16 px fields on touch screens stop iOS zoom
+  (pinch zoom no longer disabled).
+- Local database note: migration `20261118120000` fails under the normal
+  migration role (`SET pos.catalogue_storage_origin` needs superuser). Fix
+  before it ships. See testing.md.
+
 **2026-12-03 — Website parity (`feature/website-parity`) — merged into `main` locally, not pushed.**
 Restores the Nov 30 stash (`backup POS catalogue and inventory work`) onto
 `main` and finishes it, so the POS matches the storefront's shared catalogue:
