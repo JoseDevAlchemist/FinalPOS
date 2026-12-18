@@ -1,6 +1,7 @@
 "use client";
 
 import type WebSerialCustomerDisplay from "@point-of-sale/webserial-customer-display";
+import type { WebSerialDevice } from "@point-of-sale/webserial-customer-display";
 
 export interface CustomerDisplayState {
   status: "disconnected" | "connecting" | "connected";
@@ -10,6 +11,8 @@ const initialState: CustomerDisplayState = { status: "disconnected", lastTotalKe
 let state = initialState;
 const listeners = new Set<() => void>();
 let display: WebSerialCustomerDisplay | null = null;
+/** USB ids of the connected display, saved so the next page load can reopen it. */
+let connectedDevice: WebSerialDevice | null = null;
 let latestText = "WELCOME TO PEDIGREE";
 let pendingPaint: string | null = latestText;
 let draining = false;
@@ -59,7 +62,37 @@ async function drain() {
   }
 }
 
+export function getConnectedTextDisplay(): WebSerialDevice | null { return connectedDevice; }
+
 export async function connectCustomerDisplay(): Promise<void> {
+  await openDisplay((instance) => instance.connect());
+}
+
+/**
+ * Reopens a display this site was already granted, without a prompt. The
+ * library matches the port by USB ids and does nothing unless exactly one
+ * granted port matches; that is reported as a failed reconnect.
+ */
+export async function reconnectCustomerDisplay(device: WebSerialDevice): Promise<boolean> {
+  try {
+    await openDisplay((instance) => instance.reconnect(device));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function disconnectCustomerDisplay(): Promise<void> {
+  const instance = display;
+  if (!instance) return;
+  display = null;
+  connectedDevice = null;
+  pendingPaint = latestText;
+  setState({ status: "disconnected" });
+  await instance.disconnect().catch(() => undefined);
+}
+
+async function openDisplay(open: (instance: WebSerialCustomerDisplay) => Promise<void>): Promise<void> {
   if (state.status !== "disconnected") return;
   if (!isCustomerDisplaySupported()) throw new Error("Web Serial requires a supported browser and HTTPS or localhost.");
   setState({ status: "connecting" });
@@ -71,8 +104,11 @@ export async function connectCustomerDisplay(): Promise<void> {
     instance = new CustomerDisplay();
     const connected = instance;
     display = connected;
-    connected.addEventListener("connected", () => {
+    connected.addEventListener("connected", (device) => {
       if (display !== connected) return;
+      connectedDevice = device.vendorId !== null && device.productId !== null
+        ? { vendorId: device.vendorId, productId: device.productId }
+        : null;
       setState({ status: "connected" });
       pendingPaint = latestText;
       void drain();
@@ -83,7 +119,7 @@ export async function connectCustomerDisplay(): Promise<void> {
       pendingPaint = latestText;
       setState({ status: "disconnected" });
     });
-    await connected.connect();
+    await open(connected);
     // The upstream library swallows connection errors/cancelled choosers.
     if (getCustomerDisplayState().status !== "connected") throw new Error("Display connection was cancelled or failed.");
   } catch (error) {

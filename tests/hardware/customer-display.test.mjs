@@ -9,7 +9,8 @@ const events = {};
 class FakeDisplay {
   events = events;
   addEventListener(name, listener) { this.events[name] = listener; }
-  async connect() { this.events.connected(); }
+  // The real library always emits the device payload (see its open()).
+  async connect() { this.events.connected({ type: 'serial', language: 'bixolon', vendorId: 5380, productId: 2 }); }
   async disconnect() { this.events.disconnected(); }
   line(frame) {
     writes.push(frame);
@@ -26,6 +27,7 @@ exports.paintCustomerDisplay(200);
 await exports.connectCustomerDisplay();
 assert.equal(writes.length, 1);
 assert.equal(writes[0][0], 'TOTAL: KES 200');
+assert.deepEqual({ ...exports.getConnectedTextDisplay() }, { vendorId: 5380, productId: 2 }, 'USB ids kept for silent reconnect');
 exports.paintCustomerDisplay(300);
 exports.paintCustomerDisplay(400);
 assert.equal(writes.length, 1, 'writes cannot overlap');

@@ -15,10 +15,12 @@ type CartItems = z.infer<typeof cashSaleSchema>["cart_items"];
 const responseSchema = z.object({ transactionId: z.string().uuid().optional(), status: paymentStatusSchema.optional(), error: z.string().optional(), notStarted: z.boolean().optional() });
 const statusSchema = z.object({ status: paymentStatusSchema, sale: saleRecordSchema.nullable() });
 
-export function CheckoutDialog({ cardEnabled, open, total, subtotal, cashTendered, onCashChange, submitting, onCashConfirm, onClose, getCartItems, onPaymentLockChange, onComplete }: {
+export function CheckoutDialog({ cardEnabled, open, total, subtotal, cashTendered, onCashChange, submitting, onCashConfirm, onClose, getCartItems, onPaymentLockChange, onComplete, onMethodChange }: {
   cardEnabled: boolean; open: boolean; total: number; subtotal: number; cashTendered: string; onCashChange: (value: string) => void;
   submitting: boolean; onCashConfirm: () => void; onClose: () => void; getCartItems: () => CartItems;
   onPaymentLockChange: (locked: boolean) => void; onComplete: (sale: SaleRecord) => void;
+  /** Reports the chosen payment method, for the customer display. */
+  onMethodChange?: (method: "cash" | "mpesa" | "card") => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<"cash" | "mpesa" | "card">("cash");
@@ -39,6 +41,7 @@ export function CheckoutDialog({ cardEnabled, open, total, subtotal, cashTendere
   const startedAt = useRef(0);
   const toast = useToast();
   const locked = dispatching || (status !== null && status !== "failed");
+  useEffect(() => { onMethodChange?.(tab); }, [tab, onMethodChange]);
 
   useEffect(() => {
     if (open) dialog.current?.showModal(); else dialog.current?.close();

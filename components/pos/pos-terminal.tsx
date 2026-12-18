@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Monitor,
   Minus,
   Plus,
   ScanBarcode,
@@ -20,7 +19,9 @@ import { ProductVisual } from "@/components/pos/product-visual";
 import { ReceiptModal } from "@/components/receipts/receipt-modal";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import { CustomerDisplayControl } from "@/components/hardware/customer-display-control";
 import { useCustomerDisplay } from "@/hooks/use-customer-display";
+import { flashLed8, setLed8Base, type Led8Lamp } from "@/lib/customer-display-led8";
 import { useBarcodeScanner } from "@/hooks/use-barcode-scanner";
 import { formatKes, priceAfterDiscount } from "@/lib/currency";
 import { createSaleAction } from "@/lib/sales/actions";
@@ -32,6 +33,10 @@ import {
   type CatalogueProduct,
 } from "@/lib/products/types";
 import type { SaleRecord } from "@/lib/validation/sales";
+
+/** How long the numeric LED shows an item's unit price, and the change due. */
+const ITEM_PRICE_MS = 2_000;
+const CHANGE_MS = 10_000;
 
 export function PosTerminal({ products, cardEnabled }: { products: CatalogueProduct[]; cardEnabled: boolean }) {
   const [search, setSearch] = useState("");
@@ -83,13 +88,22 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
   }, 0);
 
   const total = subtotal;
-  const { status: displayStatus, connect, paint } = useCustomerDisplay();
+  // Text VFD: always the running total, as before.
+  const { paint } = useCustomerDisplay();
   useEffect(() => { paint(total); }, [total, paint]);
 
-  async function connectDisplay() {
-    try { await connect(); }
-    catch (error) { toast.error("Display unavailable", error instanceof Error ? error.message : "Reconnect the display and try again."); }
-  }
+  /* Numeric LED: what it rests on between flashes. Idle (0, lamps off) with
+     an empty cart; the cash received while the cashier types it; otherwise
+     the total (including throughout M-Pesa and card payments). Writes are
+     dropped while no LED display is connected. */
+  const [payMethod, setPayMethod] = useState<"cash" | "mpesa" | "card">("cash");
+  const tenderedKes = /^\d+$/.test(cashTendered) ? Number(cashTendered) : null;
+  const ledBase: { kes: number; lamp: Led8Lamp } = cart.length === 0 && !paymentLocked
+    ? { kes: 0, lamp: "off" }
+    : checkoutOpen && payMethod === "cash" && tenderedKes !== null
+      ? { kes: tenderedKes, lamp: "received" }
+      : { kes: total, lamp: "total" };
+  useEffect(() => { setLed8Base(ledBase.kes, ledBase.lamp); }, [ledBase.kes, ledBase.lamp]);
 
   function addToCart(product: CatalogueProduct, quantity = 1) {
     if (paymentLocked) { toast.error("Payment unresolved", "Reopen checkout to resolve the existing payment before changing this cart."); return; }
@@ -121,6 +135,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
           : entry,
       );
     });
+    flashLed8(priceAfterDiscount(product.basePrice, product.discountPercent), "price", ITEM_PRICE_MS);
     toast.success("Added to cart", `${product.name} · ${color.name}`);
   }
 
@@ -142,6 +157,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
     setCart((current) => current.map((line) =>
       cartLineKey(line) === key ? { ...line, quantity } : line,
     ));
+    flashLed8(priceAfterDiscount(product.basePrice, product.discountPercent), "price", ITEM_PRICE_MS);
   }
 
   function handleScan(code: string) {
@@ -216,6 +232,8 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
         return;
       }
       attempt.current = null;
+      // The change holds for 10 s; the emptied cart then returns it to idle.
+      flashLed8(tendered - total, "change", CHANGE_MS);
       setCheckoutOpen(false);
       setCart([]);
       setCashTendered("");
@@ -338,12 +356,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
       <section className="flex min-w-0 flex-col gap-4">
         <div className="z-20 rounded-2xl border border-border bg-card p-3 shadow-card max-lg:sticky max-lg:top-[env(safe-area-inset-top)] sm:p-4">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <button type="button" onClick={() => void connectDisplay()} disabled={displayStatus !== "disconnected"}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 max-sm:w-11 max-sm:px-0">
-              <Monitor aria-hidden="true" className="size-4" />
-              <span className="max-sm:sr-only">{displayStatus === "connected" ? "Display connected" : displayStatus === "connecting" ? "Connecting…" : "Connect Display"}</span>
-            </button>
-            <span role="status" className="sr-only">Customer display {displayStatus}</span>
+            <CustomerDisplayControl />
             <div className="relative min-w-0 flex-1">
               <Search
                 aria-hidden="true"
@@ -539,7 +552,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
         cashTendered={cashTendered} onCashChange={setCashTendered} submitting={submitting}
         onCashConfirm={() => startTransition(() => { void completeSale(); })}
         onClose={() => setCheckoutOpen(false)} getCartItems={() => buildCartItems(cart, byId)}
-        onPaymentLockChange={setPaymentLocked} onComplete={finishMpesa} />
+        onPaymentLockChange={setPaymentLocked} onComplete={finishMpesa} onMethodChange={setPayMethod} />
 
       {returnOpen ? <ReturnDialog onClose={() => setReturnOpen(false)} /> : null}
       {quoteOpen ? <DocumentDialog kind="quotation" items={cart.map((line) => ({ product_id: line.productId, color_id: line.colorId, size_id: line.sizeId, quantity: line.quantity }))} onClose={() => setQuoteOpen(false)} /> : null}

@@ -53,33 +53,38 @@
 }
 
 @theme inline {
+  /* Colours are literal hex, mirroring the --pedigree-* primitives above
+     (tests/theme-colors.test.mjs keeps the two in step). With a var() here,
+     Tailwind's fallback for an opacity modifier such as bg-primary/10 is the
+     opaque colour, and Chrome 109 (Windows 7 tills) has no color-mix(), so
+     every tint rendered solid. With literals it emits #5d40371a instead. */
   /* Type: a high-contrast serif for display, a plain sans for everything else */
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-cormorant), ui-serif, Georgia, serif;
 
   /* Brand primitives, for the rare case that needs the raw hue */
-  --color-brown: var(--pedigree-brown);
-  --color-gold: var(--pedigree-gold);
-  --color-cream: var(--pedigree-cream);
-  --color-charcoal: var(--pedigree-charcoal);
+  --color-brown: #5d4037; /* = --pedigree-brown */
+  --color-gold: #d4af37; /* = --pedigree-gold */
+  --color-cream: #f5e9d9; /* = --pedigree-cream */
+  --color-charcoal: #2b2b2b; /* = --pedigree-charcoal */
 
   /* Semantic tokens — these are what components use */
-  --color-background: var(--pedigree-cream);
-  --color-foreground: var(--pedigree-charcoal);
-  --color-primary: var(--pedigree-brown);
-  --color-primary-deep: var(--pedigree-brown-deep);
-  --color-primary-dark: var(--pedigree-brown-dark);
-  --color-accent: var(--pedigree-gold);
-  --color-accent-ink: var(--pedigree-gold-bright);
-  --color-card: var(--pedigree-cream-soft);
-  --color-well: var(--pedigree-cream-deep);
-  --color-border: var(--pedigree-border);
-  --color-muted: var(--pedigree-muted);
+  --color-background: #f5e9d9; /* = --pedigree-cream */
+  --color-foreground: #2b2b2b; /* = --pedigree-charcoal */
+  --color-primary: #5d4037; /* = --pedigree-brown */
+  --color-primary-deep: #3b2a24; /* = --pedigree-brown-deep */
+  --color-primary-dark: #4a332b; /* = --pedigree-brown-dark */
+  --color-accent: #d4af37; /* = --pedigree-gold */
+  --color-accent-ink: #e8ce7a; /* = --pedigree-gold-bright */
+  --color-card: #fcf6ee; /* = --pedigree-cream-soft */
+  --color-well: #efe1cd; /* = --pedigree-cream-deep */
+  --color-border: #e2d3bf; /* = --pedigree-border */
+  --color-muted: #6e5b4c; /* = --pedigree-muted */
 
-  --color-success: var(--pedigree-success);
-  --color-success-soft: var(--pedigree-success-soft);
-  --color-danger: var(--pedigree-danger);
-  --color-danger-soft: var(--pedigree-danger-soft);
+  --color-success: #1f7a4d; /* = --pedigree-success */
+  --color-success-soft: #dcefe3; /* = --pedigree-success-soft */
+  --color-danger: #b3261e; /* = --pedigree-danger */
+  --color-danger-soft: #f7dedb; /* = --pedigree-danger-soft */
   --color-danger-ink: #fff1ef; /* foreground for text on --color-danger */
 
   --shadow-bar: var(--pedigree-shadow-bar);
