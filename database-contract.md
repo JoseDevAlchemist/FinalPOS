@@ -958,17 +958,27 @@ rejects stock, known ledger and history references, POS payment and quotation
 snapshots and additional foreign keys to the colour row. Opening stock still
 flows through the existing triggers. A projection mismatch aborts the save.
 
-The approved Storage origin is pinned on the RPC from the storefront reference
-configuration. On isolated staging only, set that function-local origin as
-the function owner to the trusted staging Storage origin before testing:
+The approved Storage origin comes from `public.pos_catalogue_storage_origin()`,
+a small SQL function the migration creates with the shared storefront's origin
+(`https://scvscxbxfpjqbqkfkset.supabase.co`, from its `next.config.ts`). API
+roles cannot execute it; the RPC calls it as its owner. The RPC rejects saves
+with `catalogue_storage_origin_invalid` unless it returns a bare `http(s)`
+origin (no path, query or fragment). It is deliberately not a custom
+`SET pos.*` parameter: setting a placeholder parameter on a function needs
+superuser, which the normal migration role lacks.
+
+Production keeps the default. On isolated staging only, override it as the
+function owner (the normal migration role is enough) after migrating:
 
 ```sql
-alter function public.pos_manager_save_catalogue_product(uuid, jsonb)
-  set pos.catalogue_storage_origin = 'https://YOUR-STAGING-PROJECT.supabase.co';
+create or replace function public.pos_catalogue_storage_origin()
+returns text language sql stable set search_path = ''
+as $origin$ select 'https://YOUR-STAGING-PROJECT.supabase.co'::text $origin$;
 ```
 
-For a local Supabase stack use its browser-reachable local origin. Confirm the
-POS uses that same origin. New URLs must use the original public
+`supabase/seed.sql` does this for the local stack (`http://127.0.0.1:54321`),
+so `supabase db reset` needs no manual step. The origin must equal the
+`NEXT_PUBLIC_SUPABASE_URL` the POS uploads through. New URLs must use the original public
 `product-images` endpoint, the saved product's UUID directory and a canonical
 image key that already exists in Storage. The RPC preserves existing HTTP(S)
 or storefront-relative URLs on the same variant. Keep the separate

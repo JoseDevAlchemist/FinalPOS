@@ -56,6 +56,7 @@ function explain(error: unknown): string {
     return "One of those values is outside what the catalogue allows. Check the price, discount, colours and stock.";
   }
 
+  if (message.includes("catalogue_storage_origin_invalid")) return "Photo storage is misconfigured for this catalogue. Ask an administrator to check the Storage origin.";
   if (message.includes("invalid_image_url")) return "Upload new photos to this catalogue’s product-images bucket or keep an existing photo.";
   if (message.includes("usd_override_unavailable")) return "USD overrides are unavailable in this catalogue.";
   if (message.includes("storefront_product_limits")) {

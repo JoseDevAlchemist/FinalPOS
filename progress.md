@@ -6,6 +6,13 @@ Statuses: **Not started**, **In progress**, **Implemented**, **Tested**,
 
 ## Current phase
 
+**2026-12-19 — Catalogue migration applies without superuser.**
+`20261118120000` no longer uses `SET pos.catalogue_storage_origin` (a custom
+parameter on a function needs superuser). The Storage origin is now
+`public.pos_catalogue_storage_origin()`, created with the storefront origin as
+the default; local seed data and staging override it as the function owner.
+The category-constraint drop is `if exists`. Not applied to the live project.
+
 **2026-12-18 — Numeric LED customer display and Chrome 109.**
 
 - `lib/customer-display-led8.ts`: PD-LED8 8-digit display over Web Serial
@@ -36,9 +43,8 @@ Statuses: **Not started**, **In progress**, **Implemented**, **Tested**,
   Inventory: stacked cards below `md`. Manager pages: tighter phone padding.
 - Viewport `viewport-fit=cover`; 16 px fields on touch screens stop iOS zoom
   (pinch zoom no longer disabled).
-- Local database note: migration `20261118120000` fails under the normal
-  migration role (`SET pos.catalogue_storage_origin` needs superuser). Fix
-  before it ships. See testing.md.
+- Local database note: migration `20261118120000` failed under the normal
+  migration role. Fixed 2026-12-19 (see above).
 
 **2026-12-03 — Website parity (`feature/website-parity`) — merged into `main` locally, not pushed.**
 Restores the Nov 30 stash (`backup POS catalogue and inventory work`) onto

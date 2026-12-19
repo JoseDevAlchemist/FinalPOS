@@ -597,3 +597,29 @@ resolved before that migration ships.
 - Not verified: a physical phone, iOS Safari, the physical LED display or VFD,
   Chrome 109 itself.
 
+## 2026-12-19 — Catalogue migration without superuser
+
+Local Supabase (Podman), role `postgres` (not superuser), never the live project.
+
+- Control: the previous `20261118120000` run as `postgres` on a clone of the
+  local database fails with `permission denied to set parameter
+  "pos.catalogue_storage_origin"`, as reported.
+- The fixed file, unmodified, applies as `postgres` on that clone with exit 0,
+  twice. Neither function carries a `pos.*` setting; both are owned by
+  `postgres`; the origin defaults to the storefront project and the seed
+  override (`create or replace`, as `postgres`) switches it to
+  `http://127.0.0.1:54321`. API roles cannot execute the origin function.
+- `pos_catalogue_multi_image.test.sql`: 52/52 on the clone and passing in
+  `supabase test db --local`. New checks: origin shape, no direct grant, a
+  session `pos.*` setting cannot widen the origin, and an origin with a path
+  fails closed with `catalogue_storage_origin_invalid`.
+- The real local database was brought in line by replaying the fixed body as
+  `postgres` in one transaction (dropping the superuser-applied RPC first).
+- Full `supabase test db --local`: 9 of 12 files pass. `pos_realtime_orders`
+  (no storefront `orders` table locally), `pos_record_sale` test 3 ("old money
+  entry point revoked") and `pos_size_inventory` (`permission denied for table
+  products` as `authenticated`) fail identically with the previous catalogue
+  function restored, so they are pre-existing local-environment gaps.
+- Not verified: a fresh `supabase db reset` (it would wipe local data) or the
+  hosted project.
+

@@ -1,7 +1,7 @@
 -- Review with the storefront team before applying the catalogue RPC and belt category.
 begin;
 
-alter table public.products drop constraint products_category_check;
+alter table public.products drop constraint if exists products_category_check;
 alter table public.products add constraint products_category_check check (category in ('bag','shoe','belt'));
 
 -- Check the installed capabilities instead of assuming a migration history.
@@ -58,6 +58,25 @@ begin
 end;
 $$;
 
+-- The public Storage origin that new catalogue image URLs must use. Defaults
+-- to the shared storefront project (next.config.ts). Local and staging
+-- environments override it after migrating, as the function owner (the normal
+-- migration role, no superuser needed), e.g. from seed data:
+--   create or replace function public.pos_catalogue_storage_origin()
+--   returns text language sql stable set search_path = ''
+--   as $origin$ select 'http://127.0.0.1:54321'::text $origin$;
+-- A function rather than a custom `SET pos.*` parameter: setting a
+-- placeholder parameter on a function requires superuser, and a session
+-- setting must never be able to widen what the RPC accepts.
+create or replace function public.pos_catalogue_storage_origin()
+returns text
+language sql
+stable
+set search_path = ''
+as $origin$ select 'https://scvscxbxfpjqbqkfkset.supabase.co'::text $origin$;
+
+revoke all on function public.pos_catalogue_storage_origin() from public, anon, authenticated, service_role;
+
 create function public.pos_manager_save_catalogue_product(p_client_uuid uuid, p_product jsonb)
 returns uuid
 language plpgsql
@@ -65,9 +84,6 @@ security definer
 set search_path = ''
 -- Fail closed if the installer chose an owner whose reads would omit history.
 set row_security = off
--- Source: the shared storefront's public Storage origin in next.config.ts.
--- Isolated environments set their own origin with ALTER FUNCTION, as owner.
-set pos.catalogue_storage_origin = 'https://scvscxbxfpjqbqkfkset.supabase.co'
 as $$
 declare
   v_edit boolean := p_product ? 'productId';
@@ -91,7 +107,8 @@ declare
   v_actor uuid;
   v_claimed boolean;
   v_saved_id uuid;
-  v_image_prefix text := current_setting('pos.catalogue_storage_origin') || '/storage/v1/object/public/product-images/';
+  v_origin text := public.pos_catalogue_storage_origin();
+  v_image_prefix text := v_origin || '/storage/v1/object/public/product-images/';
   v_image_key text;
   v_legacy_urls text[];
   v_removed_ids uuid[];
@@ -108,6 +125,11 @@ declare
   v_angles_kept text[];
   v_url text;
 begin
+  -- An overridden origin must be a bare http(s) origin; anything else would
+  -- loosen the URL check below, so fail closed.
+  if v_origin is null or v_origin !~ '^https?://[^/?#[:space:]]+$' then
+    raise exception 'catalogue_storage_origin_invalid' using errcode = '22023';
+  end if;
   -- Check the signed-in manager independently of the installed request helper.
   select id into v_actor from public.pos_users
     where auth_user_id = auth.uid() and active and role = 'manager' for share;

@@ -13,8 +13,17 @@ alter table public.products
   add column if not exists base_price_usd integer,
   add column if not exists publish_to_pos boolean not null default true;
 alter table public.products alter column publish_to_pos set default false;
-alter function public.pos_manager_save_catalogue_product(uuid,jsonb)
-  set pos.catalogue_storage_origin = 'https://catalogue-fixture.example';
+-- Production keeps the migration's storefront default; seed data overrides it
+-- locally, so only the shape is environment-independent.
+select matches(public.pos_catalogue_storage_origin(), '^https?://[^/?#[:space:]]+$',
+  'the configured Storage origin is a bare http(s) origin');
+select ok(not has_function_privilege('authenticated','public.pos_catalogue_storage_origin()','execute')
+  and not has_function_privilege('anon','public.pos_catalogue_storage_origin()','execute'),
+  'API roles cannot call the origin function directly');
+-- Overridden the way local and staging seed data does it, as the owner.
+create or replace function public.pos_catalogue_storage_origin()
+returns text language sql stable set search_path = ''
+as $origin$ select 'https://catalogue-fixture.example'::text $origin$;
 insert into storage.objects (bucket_id, name)
 select 'product-images', product_id || '/' || file_name
 from unnest(array['cc900000-0000-4000-8000-000000000005','cc900000-0000-4000-8000-000000000006']) product_id
@@ -68,6 +77,7 @@ select throws_ok($$select public.pos_manager_save_catalogue_product(
 select throws_ok($$select public.pos_manager_save_catalogue_product(
   'cc900000-0000-4000-8000-000000000008', jsonb_set(pg_temp.product_payload(true), '{discountPercent}', '100'))$$,
   '22023', 'storefront_product_limits', 'new publication rejects a discount the storefront would ignore');
+-- A session parameter must not be able to widen the accepted origin.
 select set_config('pos.catalogue_storage_origin','https://other-project.example',true);
 select throws_ok($$select public.pos_manager_save_catalogue_product(
   'cc900000-0000-4000-8000-000000000005', jsonb_set(pg_temp.product_payload(false), '{colors,0,images,0,imageUrl}',
@@ -302,6 +312,17 @@ set local role authenticated;
 select throws_ok($$select public.pos_manager_save_catalogue_product(
   'cc900000-0000-4000-8000-000000000007', pg_temp.edit_payload())$$,
   '42501', 'not_authorized', 'a disabled manager cannot replay a prior save');
+reset role;
+
+-- A misconfigured override fails closed instead of loosening the URL check.
+create or replace function public.pos_catalogue_storage_origin()
+returns text language sql stable set search_path = ''
+as $origin$ select 'https://catalogue-fixture.example/storage'::text $origin$;
+select set_config('request.jwt.claim.sub','cc900000-0000-4000-8000-000000000003',true);
+set local role authenticated;
+select throws_ok($$select public.pos_manager_save_catalogue_product(
+  'cc900000-0000-4000-8000-000000000005', pg_temp.product_payload(true))$$,
+  '22023', 'catalogue_storage_origin_invalid', 'an origin with a path is rejected');
 reset role;
 
 select * from finish();

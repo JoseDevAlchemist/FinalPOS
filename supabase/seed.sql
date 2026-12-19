@@ -118,3 +118,13 @@ values
     5
   )
 on conflict (id) do nothing;
+
+-- Catalogue image URLs must use this stack's public Storage origin (the
+-- NEXT_PUBLIC_SUPABASE_URL the POS uploads through), not the shared
+-- storefront's. Staging does the same with its own project URL.
+create or replace function public.pos_catalogue_storage_origin()
+returns text
+language sql
+stable
+set search_path = ''
+as $origin$ select 'http://127.0.0.1:54321'::text $origin$;
