@@ -6,7 +6,9 @@ import ts from "typescript";
 // Node's test runner needs the same @/ mapping and TSX transformation as Next.
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "next/server") return nextResolve("next/server.js", context);
+    if (specifier === "next/server" || specifier === "next/headers") return nextResolve(`${specifier}.js`, context);
+    // Outside the react-server condition "server-only" throws on import; the tests run server code directly.
+    if (specifier === "server-only" && !context.conditions.includes("react-server")) return { url: "data:text/javascript,export{}", shortCircuit: true };
     const base = specifier.startsWith("@/") ? new URL(`../../${specifier.slice(2)}`, import.meta.url)
       : specifier.startsWith(".") && context.parentURL ? new URL(specifier, context.parentURL) : null;
     if (base) {

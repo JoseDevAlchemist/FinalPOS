@@ -17,5 +17,11 @@ export async function loadDigitalDocument(kind: DigitalKind, id: string, shareTo
   const { data, error } = await query.single();
   if (error) throw new Error("Document unavailable");
   // Public loaders are capability-gated; table RLS still denies anonymous reads.
-  return documentSchema.parse({ ...z.record(z.string(), z.unknown()).parse(data), kind });
+  const row = z.record(z.string(), z.unknown()).parse(data);
+  const saleId = kind === "receipt" ? z.string().uuid().safeParse(row.sale_id) : null;
+  // The method lives on the sale, not the document snapshot; a missing value only hides one line.
+  const payment = saleId?.success
+    ? await client.from("pos_sales").select("payment_method").eq("id", saleId.data).maybeSingle().then(({ data: sale }) => sale?.payment_method ?? null, () => null)
+    : null;
+  return documentSchema.parse({ ...row, kind, payment_method: payment });
 }

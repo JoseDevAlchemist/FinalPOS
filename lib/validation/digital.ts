@@ -19,6 +19,7 @@ export const documentSchema = z.object({
   id: z.string().uuid(), kind: digitalKindSchema, sale_id: z.string().uuid().optional(), share_token: z.string().uuid(),
   staff_name: z.string(), customer_name: z.string(), customer_phone: customerPhoneSchema,
   created_at: z.string(), subtotal: money, discount_amount: money, total: money,
+  payment_method: z.enum(["cash", "mpesa", "card"]).nullish().catch(null),
   items: z.array(z.object({ name: z.string(), color_name: z.string().nullable(), size_system: z.string().nullish(), size_label: z.string().nullish(), color_hex: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().catch(null),
     image_url: image, quantity: z.number().int().positive(), unit_price: money, line_total: money })),
 });

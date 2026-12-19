@@ -623,3 +623,15 @@ Local Supabase (Podman), role `postgres` (not superuser), never the live project
 - Not verified: a fresh `supabase db reset` (it would wipe local data) or the
   hosted project.
 
+
+## 2026-12-19 — PDF receipts and quotations
+
+`node --experimental-strip-types --import ./tests/digital/alias-loader.mjs --test tests/digital/*.test.mjs`: 8/8 pass.
+`tests/digital/pdf.test.mjs` runs the real PDF route against a stubbed PostgREST and image host:
+a wrong, malformed or mismatched token is a 404 with no PDF; a receipt with a WebP photo
+renders an A4 `application/pdf` attachment with the photo embedded, and still renders when the
+photo fails; a quotation renders with no photos and with broken photo URLs. The loader now
+maps `next/headers` and stubs `server-only` outside `react-server`. The flutterwave, c2b and
+refund suites still pass. A manual `next dev` run against a fake Supabase server returned 404
+and a valid PDF with the payment method and footer. Not verified: phone share sheet, Resend
+attachment delivery and the till layout in a browser.

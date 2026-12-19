@@ -5,6 +5,7 @@ import { emailDocumentSchema } from "@/lib/validation/digital";
 import { loadDigitalDocument } from "@/lib/digital/queries";
 import { documentPath, documentNumber } from "@/lib/digital/links";
 import { renderDigitalEmail } from "@/lib/digital/email";
+import { buildDocumentPdf, documentPdfFilename } from "@/lib/digital/pdf";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!(await getStaffSession())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -19,11 +20,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const document = await loadDigitalDocument(parsed.data.kind, parsed.data.documentId);
     const base = process.env.POS_PUBLIC_URL || request.nextUrl.origin;
     const publicUrl = new URL(documentPath(document), base).href;
+    // The PDF is a convenience copy: if it cannot be rendered the email still carries the link.
+    const pdf = await buildDocumentPdf(document, base).catch(() => null);
     const resend = new Resend(process.env.RESEND_API_KEY);
     const result = await resend.emails.send({
       from: process.env.RESEND_FROM_EMAIL || "Pedigree POS <onboarding@resend.dev>", to: parsed.data.to,
       subject: `Your Pedigree Leather ${document.kind} ${documentNumber(document)}`,
       html: renderDigitalEmail(document, publicUrl, base),
+      attachments: pdf ? [{ filename: documentPdfFilename(document), content: pdf, contentType: "application/pdf" }] : undefined,
     }, { idempotencyKey: `document-${document.id}-${parsed.data.requestUuid}` });
     if (result.error) return NextResponse.json({ error: "send_not_confirmed" }, { status: 502 });
     return NextResponse.json({ ok: true });

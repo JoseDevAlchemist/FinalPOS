@@ -24,9 +24,9 @@ export function DocumentTemplate({ document }: { document: DigitalDocument }) {
         <div><p className="text-xs font-semibold tracking-[0.2em] text-muted uppercase">Prepared for</p><h2 className="mt-2 break-words font-serif text-3xl font-semibold">{document.customer_name}</h2></div>
         <div className="sm:text-right"><p className="text-xs font-semibold tracking-[0.2em] text-muted uppercase">Served with care by</p><p className="mt-3 font-semibold">{document.staff_name}</p><p className="mt-1 text-sm text-muted">Pedigree Leather · Nairobi</p></div>
       </div>
-      <div className="divide-y divide-border">{document.items.map((item, index) => <div key={index} className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-4 py-6 sm:grid-cols-[80px_minmax(0,1fr)_auto]">
-        {item.image_url ? <img src={item.image_url} referrerPolicy="no-referrer" alt={item.name} width={80} height={80} loading="lazy" className="size-14 rounded-xl border border-border bg-well object-cover sm:size-20" />
-          : <div aria-hidden="true" className="grid size-14 place-items-center rounded-xl border border-border bg-well sm:size-20"><span className="size-7 rounded-full border border-border" style={{ backgroundColor: item.color_hex ?? undefined }} /></div>}
+      <div className="divide-y divide-border">{document.items.map((item, index) => <div key={index} className="grid grid-cols-[96px_minmax(0,1fr)] items-start gap-4 py-6 sm:grid-cols-[128px_minmax(0,1fr)_auto] sm:items-center">
+        {item.image_url ? <img src={item.image_url} referrerPolicy="no-referrer" alt={item.name} width={128} height={128} loading="lazy" className="size-24 rounded-xl border border-border bg-well object-cover sm:size-32" />
+          : <div aria-hidden="true" className="grid size-24 place-items-center rounded-xl border border-border bg-well sm:size-32"><span className="size-10 rounded-full border border-border" style={{ backgroundColor: item.color_hex ?? undefined }} /></div>}
         <div className="min-w-0"><h3 className="break-words font-semibold sm:text-lg">{item.name}</h3>
           {item.color_name ? <p className="mt-2 flex items-center gap-2 text-sm text-muted"><span aria-hidden="true" className="size-3 shrink-0 rounded-full border border-border" style={{ backgroundColor: item.color_hex ?? undefined }} />{item.color_name}{item.size_label ? ` · ${item.size_system} ${item.size_label}` : ""}</p> : null}
           <p className="mt-2 text-sm text-muted">{item.quantity} × {formatKes(item.unit_price)}</p>

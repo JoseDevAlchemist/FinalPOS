@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { DocumentTemplate } from "@/components/digital/document-template";
 import { inputClass, primaryButtonClass } from "@/components/manager/form-styles";
 import { createDigitalReceipt, createQuotation } from "@/lib/digital/actions";
-import { whatsappLink } from "@/lib/digital/links";
+import { documentPdfPath, pdfAttachedMessage, whatsappLink } from "@/lib/digital/links";
 import type { DigitalDocument, DigitalKind } from "@/lib/validation/digital";
 
 interface QuoteLine { product_id: string; color_id: string; quantity: number }
@@ -19,9 +19,38 @@ export function DocumentDialog({ kind, saleId, items, onClose }: {
   const [error, setError] = useState("");
   const [emailStatus, setEmailStatus] = useState("");
   const [uncertain, setUncertain] = useState(false);
+  const [pdf, setPdf] = useState<{ file: File | null; shareable: boolean; failed: boolean }>({ file: null, shareable: false, failed: false });
+  const [pdfSent, setPdfSent] = useState(false);
+  const [shareStatus, setShareStatus] = useState("");
   const [pending, startTransition] = useTransition();
   useEffect(() => { const element = dialog.current; const previous = window.document.activeElement; element?.showModal();
     return () => { element?.close(); if (previous instanceof HTMLElement) previous.focus(); }; }, []);
+  // navigator.share must run within the tap's short user activation, so the PDF is fetched before the tap.
+  useEffect(() => {
+    if (!document) return;
+    const controller = new AbortController();
+    const filename = `Pedigree-Leather-${document.kind === "quotation" ? "Quotation" : "Receipt"}.pdf`;
+    fetch(documentPdfPath(document), { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("pdf_unavailable");
+        const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? filename;
+        const file = new File([await response.blob()], name, { type: "application/pdf" });
+        const shareable = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+        setPdf({ file, shareable, failed: false });
+      })
+      .catch(() => { if (!controller.signal.aborted) setPdf({ file: null, shareable: false, failed: true }); });
+    return () => controller.abort();
+  }, [document]);
+  async function sharePdf(current: DigitalDocument, file: File) {
+    setShareStatus("");
+    try {
+      await navigator.share({ files: [file], text: pdfAttachedMessage(current) });
+      setPdfSent(true);
+    } catch (shareError) {
+      if (shareError instanceof DOMException && shareError.name === "AbortError") return;
+      setShareStatus("Sharing did not open. Use Download PDF and attach it in WhatsApp instead.");
+    }
+  }
   return createPortal(<div className="digital-print-root">
     <dialog ref={dialog} aria-label={kind === "quotation" ? "Digital quotation" : "Digital receipt"}
       onCancel={(event) => { if (pending) event.preventDefault(); else onClose(); }}
@@ -47,8 +76,18 @@ export function DocumentDialog({ kind, saleId, items, onClose }: {
       </form> : <>
         <DocumentTemplate document={document} />
         <div className="no-print mx-auto mt-6 max-w-4xl space-y-4 rounded-2xl border border-border bg-card p-5">
-          <a href={whatsappLink(document, window.location.origin)} target="_blank" rel="noopener noreferrer" className={`${primaryButtonClass} inline-flex items-center`}>Send to WhatsApp</a>
-          <p className="text-xs text-muted">WhatsApp opens with the customer’s number and a message. Review and send it there. Anyone with the document link can view it.</p>
+          <div className="flex flex-wrap gap-3">
+            {pdf.file && pdf.shareable ? <button type="button" onClick={() => { if (pdf.file) void sharePdf(document, pdf.file); }} className={`${primaryButtonClass} inline-flex items-center`}>Share PDF</button> : null}
+            <a href={documentPdfPath(document)} download onClick={() => setPdfSent(true)} className="inline-flex h-10 items-center rounded-lg border border-primary px-4 text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-accent">Download PDF</a>
+            <a href={whatsappLink(document, window.location.origin, { pdfAttached: pdfSent })} target="_blank" rel="noopener noreferrer"
+              className={pdf.file && pdf.shareable ? "inline-flex h-10 items-center rounded-lg border border-primary px-4 text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-accent" : `${primaryButtonClass} inline-flex items-center`}>Send to WhatsApp</a>
+          </div>
+          <p className="text-xs text-muted">{pdf.shareable ? "Share PDF opens the share sheet: pick WhatsApp and the customer’s chat. "
+            : "Download PDF, then attach it to the customer’s chat in WhatsApp. "}{pdfSent ? "Send to WhatsApp now opens the chat with a short message about the attached PDF."
+            : "Send to WhatsApp opens the chat with the customer’s number and a link. Anyone with the link can view the document."}</p>
+          {!pdf.file && !pdf.failed ? <p role="status" className="text-xs text-muted">Preparing PDF…</p> : null}
+          {pdf.failed ? <p role="status" className="text-xs text-muted">The PDF could not be prepared for sharing. Download PDF may still work; otherwise send the link.</p> : null}
+          {shareStatus ? <p role="status" className="text-sm text-muted">{shareStatus}</p> : null}
           <form onSubmit={(event) => { event.preventDefault(); const to = String(new FormData(event.currentTarget).get("email") ?? "");
             if (emailAttempt.current?.to !== to) emailAttempt.current = { to, id: crypto.randomUUID() };
             const requestUuid = emailAttempt.current.id; setEmailStatus("");

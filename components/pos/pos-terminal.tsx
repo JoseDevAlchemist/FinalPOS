@@ -410,7 +410,7 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
             {filtered.map((product) => {
               const selectedColor = selectedProductColor(product, selectedColors[product.id]);
               const sized = product.stockTrackingMode === "size";
@@ -422,12 +422,11 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
               return (
                 <article
                   key={product.id}
-                  className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-3 shadow-card sm:gap-3 sm:p-4"
+                  className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-2 shadow-card sm:gap-3 sm:p-3"
                 >
-                  <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
-                    <ProductVisual name={product.name} colorName={selectedColor?.name}
-                      colorHex={selectedColor?.hex} imageUrl={image} className="size-16 sm:size-20" />
-                    <div className="min-w-0 flex-1">
+                  <ProductVisual name={product.name} colorName={selectedColor?.name}
+                    colorHex={selectedColor?.hex} imageUrl={image} cover className="aspect-square w-full" />
+                  <div className="min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <h2 className="truncate font-semibold text-foreground">
                           {product.name}
@@ -445,7 +444,6 @@ export function PosTerminal({ products, cardEnabled }: { products: CatalogueProd
                           <span className="line-through">{formatKes(product.basePrice)}</span>
                         </p>
                       ) : null}
-                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
